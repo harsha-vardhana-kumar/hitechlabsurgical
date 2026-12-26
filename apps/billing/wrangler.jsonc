@@ -1,0 +1,36 @@
+{
+  "name": "hitech-billing",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-09-24",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/hitech/*"
+    ],
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hitech-billing-prod",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../cloudflare/migrations"
+    }
+  ],
+  "vars": {
+    "HITECH_POSTING_APPROVED": "no",
+    "HITECH_WORKSPACE_STAGE": "production",
+    "NEXT_PUBLIC_BILLING_MODE": "cloudflare"
+  },
+  "observability": {
+    "enabled": false
+  }
+}

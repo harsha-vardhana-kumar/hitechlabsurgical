@@ -8,7 +8,8 @@
     "start": "node scripts/start.mjs",
     "lint": "eslint src --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --import tsx --test ../../tests/admin-*.test.ts"
+    "test": "node --import tsx --test ../../tests/admin-*.test.ts",
+    "build:cf": "opennextjs-cloudflare build"
   },
   "dependencies": {
     "@hitech/config": "*",
@@ -18,7 +19,7 @@
     "@hitech/validation": "*",
     "@hitech/utils": "*",
     "lucide-react": "^0.577.0",
-    "next": "16.3.5",
+    "next": "16.5.3",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

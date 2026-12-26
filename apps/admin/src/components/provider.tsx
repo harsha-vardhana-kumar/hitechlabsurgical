@@ -17,6 +17,7 @@ import type {
   Permission,
 } from "@hitech/types/admin";
 import type { WorkspaceRepository } from "../repositories/contracts";
+import { CloudflareAdapter } from "../repositories/cloudflare";
 import { DemoLocalAdapter } from "../repositories/demo-local";
 import { can } from "../domain/permissions";
 import { Modal } from "./ui";
@@ -38,7 +39,8 @@ interface Context {
 }
 const Context = createContext<Context | null>(null);
 export function Provider({ children }: { children: ReactNode }) {
-  const [repository] = useState(() => new DemoLocalAdapter());
+  const production = process.env.NEXT_PUBLIC_ADMIN_MODE === "cloudflare";
+  const [repository] = useState<WorkspaceRepository>(() => production ? new CloudflareAdapter() : new DemoLocalAdapter());
   const [workspace, setWorkspace] = useState<AdminWorkspace>();
   const [error, setError] = useState("");
   const [userId, setUserId] = useState("demo-admin");
@@ -73,12 +75,10 @@ export function Provider({ children }: { children: ReactNode }) {
           setWorkspace(w);
           setError("");
         })
-        .catch(() =>
-          setError(
-            "Could not open the demo workspace. Allow browser storage and retry. Existing records have not been erased.",
-          ),
+        .catch((e: unknown) =>
+          setError(production ? (e instanceof Error ? e.message : "Could not open secure workspace.") : "Could not open the demo workspace. Allow browser storage and retry. Existing records have not been erased."),
         ),
-    [repository],
+    [repository, production],
   );
   useEffect(() => {
     void reload();
@@ -103,7 +103,7 @@ export function Provider({ children }: { children: ReactNode }) {
           alt="Hitech"
         />
         <h1>{error ? "Workspace unavailable" : "Opening your workspace"}</h1>
-        <p>{error || "Loading the local demonstration catalogue…"}</p>
+        <p>{error || "Loading catalogue…"}</p>
         {error && (
           <button className="button" onClick={() => void reload()}>
             Retry
@@ -115,7 +115,7 @@ export function Provider({ children }: { children: ReactNode }) {
     workspace.users.find((u) => u.id === userId && u.active) ||
     workspace.users.find((u) => u.active && u.role === "Viewer") ||
     workspace.users.find((u) => u.active)!;
-  const session: Session = {
+  const session: Session = repository instanceof CloudflareAdapter && repository.session ? repository.session : {
     id: user.id,
     name: user.name,
     role: user.role,
@@ -140,6 +140,7 @@ export function Provider({ children }: { children: ReactNode }) {
     }
   };
   const switchUser = (id: string) => {
+    if(production) return;
     if (dirty) {
       void confirm({
         title: "Switch demo role?",
@@ -166,7 +167,7 @@ export function Provider({ children }: { children: ReactNode }) {
         busy,
         run,
         upload,
-        allowed: (p) => can(session, p),
+        allowed: (p) => can(session, p) && (!production || p !== "users.manage"),
         confirm,
         switchUser,
         setDirty,

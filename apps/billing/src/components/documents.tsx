@@ -11,11 +11,6 @@ import { totals, status, outstanding } from "../domain/selectors";
 import {
   blankDocument,
   productLine,
-  saveDocument,
-  duplicateDocument,
-  finalizeDocument,
-  cancelDocument,
-  quotationStatus,
   uid,
 } from "../services/commands";
 import { useWorkspace, useUnsaved } from "./provider";
@@ -235,7 +230,7 @@ function parseLine(input: EditorLine): LineItem {
   };
 }
 function DocumentEditor({ initial }: { initial: BillingDocument }) {
-  const { w, run, busy } = useWorkspace(),
+  const { w, runCommand, busy } = useWorkspace(),
     router = useRouter(),
     [d, setD] = useState(initial),
     [lines, setLines] = useState(initial.items.map(editorLine)),
@@ -317,10 +312,7 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
             e.preventDefault();
             setError("");
             try {
-              const id = await run(
-                (w, s) => saveDocument(w, s, build()),
-                "Draft saved",
-              );
+              const id = await runCommand("saveDocument", build());
               setDirty(false);
               router.push(`${base}/${id}`);
             } catch (e) {
@@ -783,7 +775,7 @@ function TotalsPanel({ d }: { d: BillingDocument }) {
   );
 }
 function DocumentDetail({ d }: { d: BillingDocument }) {
-  const { w, run, confirm, notify, busy } = useWorkspace(),
+  const { w, runCommand, confirm, notify, busy } = useWorkspace(),
     router = useRouter(),
     [pdfBusy, setPdfBusy] = useState(false),
     [pdfUrl, setPdfUrl] = useState(""),
@@ -806,10 +798,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
   );
   async function convert(kind?: DocumentKind) {
     try {
-      const id = await run(
-        (w, s) => duplicateDocument(w, s, d.id, kind),
-        "Draft created — review before finalizing",
-      );
+      const id = await runCommand("duplicateDocument", d.id, kind);
       router.push(`${documentPaths[kind || d.kind]}/${id}/edit`);
     } catch {
       /* Toast from command service. */
@@ -871,10 +860,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                     ? "This records sent status only; no email is sent. The document will become read-only."
                     : "This locks the document and records any stock changes. Corrections require cancellation or a linked return.",
                   () =>
-                    run(
-                      (w, s) => finalizeDocument(w, s, d.id),
-                      "Document finalized",
-                    ),
+                    runCommand("finalizeDocument", d.id),
                 )
               }
             >
@@ -901,7 +887,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                     "Mark quotation accepted?",
                     "Record the customer’s acceptance.",
                     () =>
-                      run((w, s) => quotationStatus(w, s, d.id, "accepted")),
+                      runCommand("quotationStatus", d.id, "accepted"),
                   )
                 }
               >
@@ -914,7 +900,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                     "Mark quotation rejected?",
                     "This prevents conversion to an invoice.",
                     () =>
-                      run((w, s) => quotationStatus(w, s, d.id, "rejected")),
+                      runCommand("quotationStatus", d.id, "rejected"),
                   )
                 }
               >
@@ -962,10 +948,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                   "Cancel this document?",
                   "The number remains reserved. Stock movements will be reversed if safe; linked payments or documents must be resolved first.",
                   () =>
-                    run(
-                      (w, s) => cancelDocument(w, s, d.id),
-                      "Document cancelled",
-                    ),
+                    runCommand("cancelDocument", d.id),
                 )
               }
             >

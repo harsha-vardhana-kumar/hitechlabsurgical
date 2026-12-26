@@ -16,8 +16,8 @@ export function Access({
     <div className="empty">
       <ShieldCheck size={32} />
       <h1>Permission required</h1>
-      <p>Your {session.role} demo role cannot access this section.</p>
-      <p>Use the user menu to explore another demo role.</p>
+      <p>Your {session.role} role cannot access this section.</p>
+      {session.demo && <p>Use the user menu to explore another demo role.</p>}
     </div>
   );
 }

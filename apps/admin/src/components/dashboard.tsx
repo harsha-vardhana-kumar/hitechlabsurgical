@@ -34,7 +34,7 @@ export default function Dashboard() {
     {
       label: "Public products",
       value: published.length,
-      caption: "In the demo published catalogue",
+      caption: "In the published snapshot",
       icon: Package,
       href: "/products",
     },
@@ -122,12 +122,10 @@ export default function Dashboard() {
         <div>
           <strong>A safe space to prepare your website.</strong>
           <p>
-            Demo Workspace · 55 catalogue items imported as drafts. Sample
-            enquiries are fictional. Publishing here does not change the live
-            website.
+            {w.environment === "demo" ? "Demo Workspace · 55 catalogue items imported as drafts. Sample enquiries are fictional. Publishing here does not change the live website." : "55 catalogue entries imported as drafts. Publishing creates a private snapshot; the live website is not connected yet."}
           </p>
         </div>
-        <span className="banner-tag">BROWSER LOCAL</span>
+        <span className="banner-tag">{w.environment === "demo" ? "BROWSER LOCAL" : "PRIVATE DATABASE"}</span>
       </div>
       <div className="metrics-grid">
         {metrics.map((m) => (
@@ -208,7 +206,7 @@ export default function Dashboard() {
           <h3>From draft to ready.</h3>
           <p>
             Preview your changes, verify details, then publish a separate
-            snapshot for the demo catalogue.
+            catalogue snapshot.
           </p>
           <div className="publish-stats">
             <div>
@@ -236,7 +234,7 @@ export default function Dashboard() {
                 View all <ArrowUpRight size={14} />
               </Link>
             ) : (
-              <Status value="Demo" />
+              <Status value={w.environment === "demo" ? "Demo" : "Restricted"} />
             )
           }
         >
@@ -335,7 +333,7 @@ export default function Dashboard() {
                   <CloudUpload size={20} />
                   <div>
                     <strong>{p.name}</strong>
-                    <p>{humanDate(p.timestamp)} · Demo only</p>
+                    <p>{humanDate(p.timestamp)} · {p.demo ? "Demo only" : "Snapshot"}</p>
                   </div>
                   <Status value={p.action} />
                 </div>
@@ -344,7 +342,7 @@ export default function Dashboard() {
           ) : (
             <Empty
               title="No releases yet"
-              description="Publish a validated draft to create your first demo snapshot."
+              description="Publish a validated draft to create your first catalogue snapshot."
             />
           )}
         </Panel>

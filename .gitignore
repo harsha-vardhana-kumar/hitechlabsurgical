@@ -14,3 +14,9 @@ test-results/
 .qa/
 apps/website/public/__qa.html
 apps/billing/public/__qa.html
+
+# Cloudflare local outputs and credentials
+.open-next/
+.wrangler/
+.dev.vars*
+!.dev.vars.example

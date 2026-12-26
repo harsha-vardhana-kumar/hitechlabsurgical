@@ -16,8 +16,6 @@ import {
 import {
   blankParty,
   blankProduct,
-  saveParty,
-  saveProduct,
 } from "../services/commands";
 import { useWorkspace } from "./provider";
 import { RecordForm, options, type FormField } from "./forms";
@@ -71,7 +69,7 @@ export function Parties({
   id?: string;
   edit?: boolean;
 }) {
-  const { w, run, confirm } = useWorkspace(),
+  const { w, runCommand, confirm } = useWorkspace(),
     router = useRouter(),
     [filter, setFilter] = useState("active"),
     [tab, setTab] = useState("Summary");
@@ -98,7 +96,7 @@ export function Parties({
             initial={p || blankParty(kind)}
             fields={partyFields}
             onSave={async (values) => {
-              const key = await run((w, s) => saveParty(w, s, values));
+              const key = await runCommand("saveParty", values);
               router.push(`${base}/${key}`);
             }}
           />
@@ -135,9 +133,7 @@ export function Parties({
                       : "Restore this contact?",
                     "Existing documents and payment history will remain available.",
                     () =>
-                      run((w, s) =>
-                        saveParty(w, s, { ...p, active: !p.active }),
-                      ),
+                      runCommand("saveParty", { ...p, active: !p.active }),
                   )
                 }
               >
@@ -391,7 +387,7 @@ const productFields: FormField<Product & { openingMilli: number }>[] = [
   { key: "notes", label: "Notes", type: "textarea" },
 ];
 export function Products({ id, edit }: { id?: string; edit?: boolean }) {
-  const { w, run, confirm } = useWorkspace(),
+  const { w, runCommand, confirm } = useWorkspace(),
     router = useRouter(),
     [filter, setFilter] = useState("active"),
     p = w.products.find((p) => p.id === id);
@@ -427,9 +423,7 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
               )}
             onSave={async (values) => {
               const { openingMilli, ...product } = values;
-              const key = await run((w, s) =>
-                saveProduct(w, s, product, openingMilli),
-              );
+              const key = await runCommand("saveProduct", product, openingMilli);
               router.push(`/products/${key}`);
             }}
           />
@@ -467,9 +461,7 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
                       : "Restore this product?",
                     "Stock and document history remain available. Archived products cannot be added to new documents.",
                     () =>
-                      run((w, s) =>
-                        saveProduct(w, s, { ...p, active: !p.active }),
-                      ),
+                      runCommand("saveProduct", { ...p, active: !p.active }),
                   )
                 }
               >

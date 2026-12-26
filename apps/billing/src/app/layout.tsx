@@ -4,9 +4,9 @@ import { WorkspaceProvider } from "../components/provider";
 import { Shell } from "../components/shell";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Hitech Business Workspace · Demo",
+  title: "Hitech Business Workspace",
   description:
-    "Hitech Lab & Surgical Solutions billing and operations demo workspace.",
+    "Hitech Life Science & Surgicals billing and operations workspace.",
   robots: { index: false, follow: false },
   icons: { icon: "/brand/favicon.svg", apple: "/brand/apple-touch-icon.png" },
 };
@@ -15,7 +15,8 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const enabled = demoWorkspaceEnabled(
+  const cloudflare = process.env.NEXT_PUBLIC_BILLING_MODE === "cloudflare" && process.env.HITECH_WORKSPACE_STAGE === "production";
+  const enabled = cloudflare || demoWorkspaceEnabled(
     process.env.HITECH_WORKSPACE_STAGE,
     process.env.NEXT_PUBLIC_BILLING_MODE,
   );

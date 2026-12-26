@@ -11,7 +11,8 @@ export const metadata: Metadata = {
   icons: { icon: "/brand/favicon.svg" },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
-  const enabled = demoWorkspaceEnabled(
+  const cloudflare = process.env.NEXT_PUBLIC_ADMIN_MODE === "cloudflare" && process.env.HITECH_WORKSPACE_STAGE === "production";
+  const enabled = cloudflare || demoWorkspaceEnabled(
     process.env.HITECH_WORKSPACE_STAGE,
     process.env.NEXT_PUBLIC_ADMIN_MODE,
   );

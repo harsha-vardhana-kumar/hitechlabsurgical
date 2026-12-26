@@ -60,7 +60,7 @@ function MediaLibrary() {
       <PageHeader
         title="Media library"
         description="Approved artwork and product images, with accessible descriptions and usage tracking."
-        actions={
+        actions={w.environment === "demo" ? (
           <button
             className="button"
             onClick={() => {
@@ -71,7 +71,7 @@ function MediaLibrary() {
             <Upload size={16} />
             Upload image
           </button>
-        }
+        ) : undefined}
       />
       <div className="media-toolbar">
         <label className="search-field">

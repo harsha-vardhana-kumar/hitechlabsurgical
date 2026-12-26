@@ -32,7 +32,7 @@ function Activity() {
     <>
       <PageHeader
         title="Activity log"
-        description="An audit trail of demo changes: who changed what, and when."
+        description="An audit trail of changes: who changed what, and when."
       />
       <Panel>
         <DataTable
@@ -101,8 +101,7 @@ function Activity() {
         />
       </Panel>
       <p className="page-note">
-        Demo logs are stored locally and are not tamper-proof. Production audit
-        events must be written centrally by the authorized backend.
+        {w.environment === "demo" ? "Demo logs are stored locally and are not tamper-proof." : "Activity is recorded in the private database with the verified operator identity."}
       </p>
     </>
   );
@@ -139,7 +138,7 @@ function Publishing() {
           type: "settings.publish",
           expectedRevision: w.settings.revision,
         });
-      notify("Published to the demo snapshot. The live website is unchanged.");
+      notify("Published to the catalogue snapshot. The live website is unchanged.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Publish failed.");
     }
@@ -171,25 +170,24 @@ function Publishing() {
           <CloudUpload size={24} />
         </div>
         <div>
-          <strong>Demo publishing · no live website connection</strong>
+          <strong>{w.environment === "demo" ? "Demo publishing" : "Private snapshot publishing"} · no live website connection</strong>
           <p>
             Only validated, explicitly published content appears in this
             snapshot. Existing published versions survive draft edits.
           </p>
         </div>
-        <Status value="Demo" />
+        <Status value={w.environment === "demo" ? "Demo" : "Snapshot"} />
       </div>
       <ErrorSummary message={error} />
       {download && (
         <div className="selection-bar">
           <span>
-            Public-safe JSON prepared. Local uploaded media references work only
-            in this demo.
+            Public-safe JSON prepared.
           </span>
           <a
             className="button small secondary"
             href={download}
-            download="hitech-demo-public-snapshot.json"
+            download={w.environment === "demo" ? "hitech-demo-public-snapshot.json" : "hitech-public-snapshot.json"}
           >
             Save JSON
           </a>

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import type { BusinessSettings, DocumentKind } from "../domain/types";
 import { documentLabels } from "../domain/types";
-import { saveSettings, audit } from "../services/commands";
+import { audit } from "../services/commands";
 import { emptyWorkspace, demoWorkspace } from "../data/demo";
 import { authorize } from "../domain/permissions";
 import { useWorkspace } from "./provider";
@@ -114,7 +114,7 @@ const fields: Record<string, FormField<BusinessSettings>[]> = {
   ],
 };
 export function Settings({ section = "profile" }: { section?: string }) {
-  const { w, run, confirm } = useWorkspace(),
+  const { w, session, run, runCommand, confirm } = useWorkspace(),
     title =
       {
         profile: "Business profile",
@@ -123,10 +123,10 @@ export function Settings({ section = "profile" }: { section?: string }) {
         numbering: "Document numbering",
         banking: "Bank & payment details",
         preferences: "Workspace preferences",
-        workspace: "Demo workspace",
+        workspace: session.demo ? "Demo workspace" : "Workspace",
       }[section] || "Settings";
   async function save(values: BusinessSettings) {
-    await run((w, s) => saveSettings(w, s, values), "Settings saved");
+    await runCommand("saveSettings", values);
   }
   function exportData() {
     const url = URL.createObjectURL(
@@ -134,7 +134,7 @@ export function Settings({ section = "profile" }: { section?: string }) {
       ),
       a = document.createElement("a");
     a.href = url;
-    a.download = "hitech-demo-workspace.json";
+    a.download = session.demo ? "hitech-demo-workspace.json" : "hitech-private-workspace.json";
     document.body.append(a);
     a.click();
     a.remove();
@@ -145,7 +145,7 @@ export function Settings({ section = "profile" }: { section?: string }) {
       <PageHeader
         title="Settings"
         eyebrow="Workspace configuration"
-        description="Confirm business details before using documents outside this demo."
+        description="Confirm business details before issuing documents."
       />
       <div className="settings-layout">
         <nav className="settings-nav no-print" aria-label="Settings sections">
@@ -163,7 +163,7 @@ export function Settings({ section = "profile" }: { section?: string }) {
                   numbering: "Numbering",
                   banking: "Banking",
                   preferences: "Preferences",
-                  workspace: "Demo workspace",
+                  workspace: session.demo ? "Demo workspace" : "Workspace",
                 }[s]
               }
             </Link>
@@ -274,6 +274,8 @@ export function Settings({ section = "profile" }: { section?: string }) {
                   })
                 }
               />
+            ) : !session.demo ? (
+              <div className="workspace-settings padded"><h3>Secure shared workspace</h3><p>Saved records are stored in the private database. Export only to an approved secure location.</p><button onClick={exportData}>Export workspace JSON</button></div>
             ) : (
               <div className="workspace-settings padded">
                 <span className="badge warning">Demo Workspace</span>

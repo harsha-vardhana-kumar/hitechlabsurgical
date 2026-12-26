@@ -32,9 +32,10 @@ export default function Enquiries({
   kind: "quote" | "contact";
   id?: string;
 }) {
+  const { session } = useWorkspace();
   return (
     <Access permission="enquiries.manage">
-      {id === "new" ? (
+      {id === "new" && !session.demo ? <p>Public enquiry ingestion is not yet configured.</p> : id === "new" ? (
         <NewEnquiry key={kind} kind={kind} />
       ) : id ? (
         <EnquiryDetail id={id} key={id} />
@@ -115,10 +116,10 @@ function EnquiryList({ kind }: { kind: "quote" | "contact" }) {
               <Download size={15} />
               Prepare CSV
             </button>
-            <Link className="button" href={`/enquiries/${route}/new`}>
+            {w.environment === "demo" && <Link className="button" href={`/enquiries/${route}/new`}>
               <Plus size={16} />
               Simulate enquiry
-            </Link>
+            </Link>}
           </>
         }
       />

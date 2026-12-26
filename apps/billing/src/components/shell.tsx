@@ -139,7 +139,7 @@ export function Shell({ children: content }: { children: ReactNode }) {
         {(!collapsed || mobile) && (
           <div className="workspace-label">
             <span className="status-dot" />
-            Demo Workspace<small>Business operations</small>
+            {session.demo ? "Demo Workspace" : "Hitech Workspace"}<small>Business operations</small>
           </div>
         )}
         <nav aria-label={mobile ? "Mobile navigation" : "Main navigation"}>
@@ -245,18 +245,18 @@ export function Shell({ children: content }: { children: ReactNode }) {
             </details>
             <details className="user-menu">
               <summary>
-                <span className="avatar">DA</span>
+                <span className="avatar">{session.demo ? "DA" : "🔒"}</span>
                 <span className="user-label">
                   {session.name}
                   <small>{session.role}</small>
                 </span>
               </summary>
               <div className="popover">
-                <strong>Demo access</strong>
+                <strong>{session.demo ? "Demo access" : "Secure account"}</strong>
                 <p>
-                  Local demonstration session. Production sign-in is not
-                  connected.
+                  {session.demo ? "Local demonstration session. Production sign-in is not connected." : "Authenticated private workspace."}
                 </p>
+                {!session.demo && <button onClick={() => window.location.assign(new URL("/cdn-cgi/access/logout", window.location.origin).href)}>Sign out</button>}
                 <Link href="/settings/workspace">
                   Workspace settings <ArrowUpRight size={13} />
                 </Link>
@@ -264,17 +264,17 @@ export function Shell({ children: content }: { children: ReactNode }) {
             </details>
           </div>
         </header>
-        <div className="demo-strip no-print">
+        {session.demo && <div className="demo-strip no-print">
           <span>
             <span className="status-dot" />
             Demo Workspace
           </span>
           <span>Sample values · Saved in this browser only</span>
           <Link href="/settings/workspace">Manage demo</Link>
-        </div>
+        </div>}
         <main className="main-content">{content}</main>
         <footer className="app-footer no-print">
-          Hitech Lab & Surgical Solutions <span>Business workspace · Demo</span>
+          Hitech Life Science &amp; Surgicals <span>{session.demo ? "Business workspace · Demo" : "Business workspace"}</span>
         </footer>
       </div>
       <dialog className="nav-drawer" ref={drawer} aria-label="Navigation">

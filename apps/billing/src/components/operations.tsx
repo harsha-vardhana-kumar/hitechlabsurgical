@@ -12,11 +12,6 @@ import {
   outstanding,
 } from "../domain/selectors";
 import {
-  recordPayment,
-  voidPayment,
-  adjustStock,
-  saveBatch,
-  saveExpense,
 } from "../services/commands";
 import { RecordForm, options } from "./forms";
 import { useWorkspace } from "./provider";
@@ -37,7 +32,7 @@ export function Payments({
   direction: "received" | "made";
   create?: boolean;
 }) {
-  const { w, run, confirm } = useWorkspace(),
+  const { w, runCommand, confirm } = useWorkspace(),
     router = useRouter(),
     params = useSearchParams(),
     [selected, setSelected] = useState(params.get("document") || ""),
@@ -129,10 +124,7 @@ export function Payments({
               ]}
               submitLabel="Record payment"
               onSave={async (values) => {
-                await run(
-                  (w, s) => recordPayment(w, s, values),
-                  "Payment recorded",
-                );
+                await runCommand("recordPayment", values);
                 router.push(`${documentPaths[d.kind]}/${d.id}`);
               }}
             />
@@ -217,10 +209,7 @@ export function Payments({
                         "Void this payment?",
                         "This restores the document balance and retains the payment in the audit history. It does not reverse any bank transfer.",
                         () =>
-                          run(
-                            (w, s) => voidPayment(w, s, p.id),
-                            "Payment voided",
-                          ),
+                          runCommand("voidPayment", p.id),
                       )
                     }
                   >
@@ -243,7 +232,7 @@ export function Inventory({
   id?: string;
   edit?: boolean;
 }) {
-  const { w, run } = useWorkspace(),
+  const { w, runCommand } = useWorkspace(),
     router = useRouter(),
     [filter, setFilter] = useState("all");
   const b = w.batches.find((b) => b.id === id);
@@ -341,9 +330,7 @@ export function Inventory({
             ]}
             onSave={async (values) => {
               const { openingMilli, ...batch } = values;
-              await run((w, s) =>
-                saveBatch(w, s, batch as ProductBatch, openingMilli),
-              );
+              await runCommand("saveBatch", batch as ProductBatch, openingMilli);
               router.push("/inventory/batches");
             }}
           />
@@ -562,7 +549,7 @@ export function Inventory({
   );
 }
 function StockAdjustment({ onDone }: { onDone(): void }) {
-  const { w, run, confirm } = useWorkspace(),
+  const { w, runCommand, confirm } = useWorkspace(),
     [productId, setProductId] = useState("");
   return (
     <>
@@ -641,19 +628,8 @@ function StockAdjustment({ onDone }: { onDone(): void }) {
               "Apply stock adjustment?",
               `${values.direction === "add" ? "Add" : "Remove"} ${values.quantityMilli / 1000} units. Reason: ${values.reason}`,
               async () => {
-                await run(
-                  (w, s) =>
-                    adjustStock(
-                      w,
-                      s,
-                      productId,
-                      values.batchId,
-                      values.quantityMilli *
-                        (values.direction === "remove" ? -1 : 1),
-                      values.reason,
-                    ),
-                  "Stock adjusted",
-                );
+                await runCommand("adjustStock", productId, values.batchId, values.quantityMilli *
+                        (values.direction === "remove" ? -1 : 1), values.reason);
                 onDone();
               },
             );
@@ -664,7 +640,7 @@ function StockAdjustment({ onDone }: { onDone(): void }) {
   );
 }
 export function Expenses({ id, edit }: { id?: string; edit?: boolean }) {
-  const { w, run, confirm } = useWorkspace(),
+  const { w, runCommand, confirm } = useWorkspace(),
     router = useRouter(),
     [category, setCategory] = useState("all"),
     e = w.expenses.find((e) => e.id === id);
@@ -729,7 +705,7 @@ export function Expenses({ id, edit }: { id?: string; edit?: boolean }) {
               { key: "notes", label: "Notes", type: "textarea" },
             ]}
             onSave={async (values) => {
-              const id = await run((w, s) => saveExpense(w, s, values));
+              const id = await runCommand("saveExpense", values);
               router.push(`/expenses/${id}`);
             }}
           />
@@ -756,9 +732,7 @@ export function Expenses({ id, edit }: { id?: string; edit?: boolean }) {
                     e.archived ? "Restore expense?" : "Archive expense?",
                     "The record remains in the audit history. Archived expenses are excluded from reports.",
                     () =>
-                      run((w, s) =>
-                        saveExpense(w, s, { ...e, archived: !e.archived }),
-                      ),
+                      runCommand("saveExpense", { ...e, archived: !e.archived }),
                   )
                 }
               >

@@ -250,8 +250,8 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="workspace-label">
             <span className="workspace-dot" />
             <div>
-              <strong>Demo Workspace</strong>
-              <small>Local to this browser</small>
+              <strong>{session.demo ? "Demo Workspace" : "Hitech Workspace"}</strong>
+              <small>{session.demo ? "Local to this browser" : "Secure shared workspace"}</small>
             </div>
           </div>
           <button
@@ -297,7 +297,7 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               Public website <ArrowUpRight size={15} />
             </a>
-            <span className="demo-pill">Demo workspace</span>
+            <span className="demo-pill">{session.demo ? "Demo workspace" : "Private workspace"}</span>
             <button
               className="icon-button notification-button"
               aria-label="View notifications"
@@ -335,7 +335,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {children}
           <footer className="workspace-footer">
             <span>{workspace.settings.business.tradeName}</span>
-            <span>Demonstration · Changes stay in this browser</span>
+            <span>{session.demo ? "Demonstration · Changes stay in this browser" : "Changes saved to the secure database"}</span>
           </footer>
         </main>
       </div>
@@ -418,7 +418,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <CloudUpload size={21} />
               <div>
                 <strong>{pending.length} unpublished changes</strong>
-                <p>Review drafts before simulating a publish.</p>
+                <p>Review drafts before publishing a snapshot.</p>
               </div>
             </Link>
             {allowed("enquiries.manage") && (
@@ -428,19 +428,23 @@ export function Shell({ children }: { children: ReactNode }) {
               >
                 <Inbox size={21} />
                 <div>
-                  <strong>{newEnquiries} new sample enquiries</strong>
-                  <p>These are fictional demonstration records.</p>
+                  <strong>{newEnquiries} new enquiries</strong>
+                  {session.demo && <p>These are fictional demonstration records.</p>}
                 </div>
               </Link>
             )}
             <p className="callout">
-              No live website connection. Demo activity is saved only in this
-              browser.
+              {session.demo ? "No live website connection. Demo activity is saved only in this browser." : "Published snapshots do not yet update the live website."}
             </p>
           </div>
         </Modal>
       )}
-      {userMenu && (
+      {userMenu && !session.demo && (
+        <Modal title="Signed-in account" onClose={() => setUserMenu(false)}>
+          <p>{session.name} · {session.role}</p><button onClick={() => window.location.assign(new URL("/cdn-cgi/access/logout", window.location.origin).href)}>Sign out</button>
+        </Modal>
+      )}
+      {userMenu && session.demo && (
         <Modal title="Demo session" onClose={() => setUserMenu(false)}>
           <div className="callout">
             <ShieldCheck size={20} />
