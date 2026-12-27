@@ -59,7 +59,7 @@ function ProductList() {
       !(await confirm({
         title: `Archive ${selection.length} products?`,
         message:
-          "These products will be removed from the demo published catalogue. Enquiry history remains available.",
+          "These products will be removed from the published catalogue. Enquiry history remains available.",
         label: "Archive selected",
       }))
     )
@@ -313,7 +313,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
             ? "Archive this product?"
             : "Unpublish this product?",
         message:
-          "The product will be removed from the demo published catalogue. Historical enquiry references are retained.",
+          "The product will be removed from the published catalogue. Historical enquiry references are retained.",
         label: kind === "archive" ? "Archive product" : "Unpublish product",
       }))
     )
@@ -328,7 +328,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
       });
       notify(
         kind === "publish"
-          ? "Published to the demo snapshot. Live website unchanged."
+          ? "Product published."
           : `Product ${kind === "duplicate" ? "duplicated" : kind === "review" ? "sent for review" : kind === "archive" ? "archived" : "unpublished"}.`,
       );
       if (kind === "duplicate") router.push(`/products/${nextId}`);
@@ -680,7 +680,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                 </Field>
                 <p className="muted small-text">
                   Changing these fields updates the draft. Publish to update the
-                  demo snapshot.
+                  published catalogue.
                 </p>
               </div>
             </Panel>

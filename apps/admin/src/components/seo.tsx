@@ -170,7 +170,7 @@ function SeoEditor({
         expectedRevision: initial.revision,
       });
       notify(
-        "SEO draft saved. Publish the page or product to update the demo snapshot.",
+        "SEO draft saved. Publish the page or product to update published metadata.",
       );
       onClose();
     } catch (e) {

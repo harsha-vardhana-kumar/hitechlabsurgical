@@ -66,7 +66,7 @@ function ContentView({ id }: { id?: string }) {
               <span>
                 {p.published
                   ? "Published snapshot retained"
-                  : "Not published in demo"}
+                  : "Not published"}
               </span>
             </div>
           </Link>
@@ -102,7 +102,7 @@ function ContentEditor({ initial }: { initial: ContentPage }) {
         id: p.id,
         expectedRevision: p.revision,
       });
-      notify("Content published to the demo snapshot.");
+      notify("Content published.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Publish failed.");
     }
@@ -253,8 +253,7 @@ function ContentEditor({ initial }: { initial: ContentPage }) {
         <aside>
           <Panel title="Publishing">
             <p className="small-text muted">
-              This is an independent admin preview. Publishing updates the local
-              demo snapshot, not the live site.
+              Preview does not publish changes. Publish when the content is ready for the website.
             </p>
             <div className="editor-status">
               <Status

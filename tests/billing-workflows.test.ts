@@ -362,13 +362,14 @@ test("demo seed is explicit, complete and keeps unknown legal fields blank", () 
   for (const field of [
     "email",
     "pan",
-    "pincode",
     "invoiceTerms",
     "quotationTerms",
     "bankName",
   ] as const)
     assert.equal(w.settings[field], "");
-  assert.equal(w.settings.address, "");
+  assert.equal(w.settings.pincode, "534447");
+  assert.equal(w.settings.address, "Anand Regency Road, Near Rotary Club");
+  assert.equal(w.settings.city, "Jangareddigudem");
   assert.equal(w.settings.stateCode, "37");
   assert.equal(w.settings.accountNumber, "");
   assert.ok(w.parties.every((p) => p.name.startsWith("Demo")));

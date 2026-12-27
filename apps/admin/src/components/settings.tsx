@@ -72,7 +72,7 @@ function SettingsForm({ section }: { section: string }) {
   const publish = async () => {
     try {
       await run({ type: "settings.publish", expectedRevision: s.revision });
-      notify("Public-safe configuration published to the demo snapshot.");
+      notify("Public configuration published.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Publish failed.");
     }
@@ -281,7 +281,7 @@ function SettingsForm({ section }: { section: string }) {
                   </label>
                 </div>
                 <p className="panel-note">
-                  This stores configuration only. The demo does not inject
+                  This stores configuration only. The website does not inject
                   tracking scripts or fabricate visitor statistics.
                 </p>
               </Panel>
@@ -384,9 +384,7 @@ function SettingsForm({ section }: { section: string }) {
           </Panel>
           <Panel title="Deployment boundary">
             <p className="small-text muted">
-              The existing website and billing app continue using their current
-              configurations. Cross-app updates will require the production API;
-              they never depend on this browser’s storage.
+              Published public settings are read by the website. Legal and financial settings remain private; Billing controls its document and tax settings.
             </p>
             <Link className="text-link" href="/publishing">
               Review published values →
@@ -407,8 +405,9 @@ function SettingsForm({ section }: { section: string }) {
   );
 }
 function Users() {
-  const { workspace: w } = useWorkspace();
+  const { workspace: w, session } = useWorkspace();
   const [editing, setEditing] = useState<AdminUser>();
+  if(!session.demo) return <><PageHeader title="Users & roles" description="Authorized access to the Hitech workspace." /><Panel title="Owner"><p>{session.name} · Owner</p><p>Product publishing, enquiries, content, settings and billing access are verified by the server. Credential rotation signs out all existing sessions.</p></Panel></>;
   return (
     <>
       <PageHeader

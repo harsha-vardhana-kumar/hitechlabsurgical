@@ -32,7 +32,7 @@ function FeaturedEditor() {
       });
       clean({ ...s, revision: s.revision + 1 });
       notify(
-        "Homepage selection saved. Publish settings to update the demo snapshot.",
+        "Homepage selection saved. Publish settings to update the homepage.",
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed.");

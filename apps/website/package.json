@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "node ../../scripts/start.mjs",
     "lint": "eslint src --max-warnings=0",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "build:cf": "node ../../scripts/build-cloudflare.mjs website"
   },
   "dependencies": {
     "@hitech/config": "*",

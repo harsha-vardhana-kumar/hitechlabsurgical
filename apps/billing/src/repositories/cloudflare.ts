@@ -13,6 +13,16 @@ export async function requestCloudflare<T>(path:string,body?:object):Promise<T>{
   return response.json() as Promise<T>;
 }
 export const cloudflareBilling={
-  load:()=>requestCloudflare<{workspace:Workspace;session:Session}>("workspace"),
+  load:async()=>{
+    const initial=await requestCloudflare<{workspace:Workspace;session:Session;cataloguePending:boolean}>("workspace");
+    if(!initial.cataloguePending) return initial;
+    try {
+      const next=await requestCloudflare<{workspace:Workspace}>("sync-catalogue",{command:{type:"syncCatalogue"},expectedRevision:initial.workspace.revision,requestId:crypto.randomUUID()});
+      return {...initial,workspace:next.workspace};
+    } catch (error) {
+      if(error instanceof Error && error.message.includes("Workspace changed")) return requestCloudflare<{workspace:Workspace;session:Session;cataloguePending:boolean}>("workspace");
+      throw error;
+    }
+  },
   dispatch:(command:BillingCommand,expectedRevision:number)=>requestCloudflare<{workspace:Workspace;result:unknown}>("commands",{command,expectedRevision,requestId:crypto.randomUUID()})
 };

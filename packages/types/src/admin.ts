@@ -93,7 +93,7 @@ export interface MediaAsset {
   width: number;
   height: number;
   storageKey: string;
-  source: "bundled" | "demo-upload";
+  source: "bundled" | "demo-upload" | "managed-upload";
   url: string;
   uploadedAt: string;
   published?: {

@@ -16,7 +16,7 @@ for (const file of files) {
   const leaf = file.split("/").at(-1);
   if ((leaf.startsWith(".env") && leaf !== ".env.example") ||
       /(?:^|\/)(?:node_modules|\.next|dist|test-results|playwright-report)(?:\/|$)/.test(file) ||
-      /\.(?:pfx|p12|key|sql|sqlite|dump)$/i.test(file)) {
+      (/\.(?:pfx|p12|key|sql|sqlite|dump)$/i.test(file) && !/^cloudflare\/migrations\/\d+_[a-z_]+\.sql$/.test(file))) {
     issues.push(file + " contains a prohibited file type");
     continue;
   }

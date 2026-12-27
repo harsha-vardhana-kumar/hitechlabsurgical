@@ -1,24 +1,22 @@
 import nextWorker from "./.open-next/worker.js";
-import { verifyAccess } from "../../cloudflare/access.ts";
+import { verifyOwner, handleAuth } from "../../cloudflare/auth.ts";
 import { handleWorkspaceApi } from "../../cloudflare/api.ts";
+import { privateHeaders } from "../../cloudflare/http.ts";
 const worker = {
   async fetch(request, env, ctx) {
-    if (new URL(request.url).pathname.startsWith("/api/hitech/")) {
-      return handleWorkspaceApi("billing", request, env);
-    }
-    // Worker-level Cloudflare Access also covers assets and custom domains.
-    // Never publish an app with this flag unless the Access policy is verified.
-    if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUDIENCE || !env.HITECH_OWNER_EMAIL) {
-      return new Response("Secure workspace setup required", { status: 503, headers: {"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"} });
-    }
-    try { await verifyAccess(request,env); } catch {
-      return new Response("Sign in through Cloudflare Access", {status:401,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
+    const path = new URL(request.url).pathname;
+    if (path === "/login" || path.startsWith("/auth/")) return handleAuth(request, env, "Billing");
+    if (path.startsWith("/api/hitech/")) return handleWorkspaceApi("billing", request, env);
+    try { await verifyOwner(request, env); }
+    catch (error) {
+      if (error.status === 401) return new Response(null, {status:303, headers:{...privateHeaders, Location:"/login"}});
+      return new Response("Secure workspace setup required", {status:503, headers:privateHeaders});
     }
     const result = await nextWorker.fetch(request, env, ctx);
     const headers = new Headers(result.headers);
-    headers.set("Cache-Control", "private, no-store");
-    headers.set("X-Robots-Tag", "noindex, nofollow");
-    return new Response(result.body, {status:result.status,statusText:result.statusText,headers});
+    for (const [name, value] of Object.entries(privateHeaders)) headers.set(name, value);
+    return new Response(result.body, {status:result.status, statusText:result.statusText, headers});
   },
 };
+
 export default worker;

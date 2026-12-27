@@ -26,7 +26,8 @@
     "test:browser": "playwright test",
     "check:source": "node scripts/check-source.mjs",
     "build:cf:admin": "npm run build:cf --workspace @hitech/admin",
-    "build:cf:billing": "npm run build:cf --workspace @hitech/billing"
+    "build:cf:billing": "npm run build:cf --workspace @hitech/billing",
+    "build:cf:website": "npm run build:cf --workspace @hitech/website"
   },
   "devDependencies": {
     "@fontsource-variable/manrope": "5.3.0",

@@ -2,8 +2,8 @@ import { publicIdentity } from './public-identity';
 export const company = {
   name: publicIdentity.legacyDisplayName,
   shortName: 'HITECH',
-  domain: publicIdentity.domain,
-  url: publicIdentity.website,
+  domain: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).hostname : publicIdentity.domain,
+  url: process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '') || publicIdentity.website,
   description: 'Laboratory equipment, diagnostic products, consumables and scientific supplies for healthcare, research and educational institutions.',
   phone: process.env.NEXT_PUBLIC_COMPANY_PHONE?.trim() || '',
   email: process.env.NEXT_PUBLIC_COMPANY_EMAIL?.trim() || '',

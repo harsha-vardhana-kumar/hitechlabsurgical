@@ -27,6 +27,12 @@ function rows<W extends Revisioned>(w: W): Row[] {
     if (Array.isArray(value)) {
       value.forEach((v, position) => {
         if (!v || typeof v.id !== "string" || !v.id) throw new ApiError(422, "Invalid record identifier.");
+        // History uses an immutable time rank. Inserting a new event must not
+        // rewrite every older row (and consume the D1 Free write allowance).
+        if(["audit","activity","publishing","enquiries"].includes(collection)) {
+          const time=Date.parse(v.at || v.timestamp || v.submittedAt);
+          if(Number.isFinite(time)) position=Number.MAX_SAFE_INTEGER-time;
+        }
         result.push({ collection, record_id: v.id, position, payload: JSON.stringify(v) });
       });
     } else {
@@ -51,7 +57,7 @@ export class WorkspaceStore<W extends Revisioned> {
   async load(): Promise<W> {
     const [meta, records] = await this.db.batch([
       this.stmt("SELECT revision FROM workspace_state WHERE id=1"),
-      this.stmt("SELECT collection,record_id,position,payload FROM workspace_records ORDER BY collection,position"),
+      this.stmt("SELECT collection,record_id,position,payload FROM workspace_records ORDER BY collection,position,record_id"),
     ]);
     if (!meta.results?.length) {
       if (records.results?.length) throw new ApiError(503, "Workspace integrity check failed.");

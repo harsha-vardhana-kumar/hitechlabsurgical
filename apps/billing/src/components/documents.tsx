@@ -154,7 +154,7 @@ export function Documents({
           <Panel>
             <Empty
               title="Start from the original document"
-              detail={`Open a finalized ${kind === "credit-note" ? "invoice" : "purchase bill"} with an outstanding balance, then choose ${label.toLowerCase()}. Returns retain the original pricing, tax and stock history. Cash refunds and unapplied credits are not supported in this demo.`}
+              detail={`Open a finalized ${kind === "credit-note" ? "invoice" : "purchase bill"} with an outstanding balance, then choose ${label.toLowerCase()}. Returns retain the original pricing, tax and stock history. Cash refunds and unapplied credits are not supported in this workspace.`}
               action={
                 <Link
                   className="button"
@@ -193,7 +193,7 @@ export function Documents({
         eyebrow={kind.startsWith("purchase") ? "Purchases" : "Sales"}
         description={
           kind === "credit-note" || kind === "purchase-return"
-            ? "Linked returns against unpaid balances. Cash refunds are not supported in the demo."
+            ? "Linked returns against unpaid balances. Cash refunds are not supported in this workspace."
             : `Create, track and manage ${label.toLowerCase()}s.`
         }
         actions={

@@ -1,7 +1,8 @@
-export type CategoryId =
+export type KnownCategoryId =
   | 'laboratory-equipment' | 'lab-consumables' | 'diagnostic-reagents'
   | 'rapid-test-kits' | 'sample-collection' | 'clinical-chemistry'
   | 'hematology' | 'urinalysis' | 'laboratory-accessories' | 'surgical-medical';
+export type CategoryId = string;
 
 export interface Category {
   id: CategoryId;
@@ -16,6 +17,8 @@ export interface Product {
   name: string;
   slug: string;
   category: CategoryId;
+  categoryName?: string;
+  categoryImage?: string;
   subcategory?: string;
   shortDescription: string;
   description: string;

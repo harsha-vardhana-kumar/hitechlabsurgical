@@ -25,7 +25,17 @@ export class CloudflareAdapter extends RepositoryQueries implements WorkspaceRep
     this.revision=workspace.revision;
     return {workspace,id:result};
   }
-  async readBlob(){return undefined;}
-  async upload():Promise<AdminWorkspace>{throw new Error("Managed image uploads are not yet enabled. Use bundled images.");}
+  async readBlob(id:string){
+    const r=await fetch("/api/hitech/media/"+encodeURIComponent(id),{credentials:"same-origin",cache:"no-store"});
+    if(!r.ok) throw new Error("Image is not yet available. Retry shortly.");
+    return r.blob();
+  }
+  async upload(file:File,alt:string):Promise<AdminWorkspace>{
+    const r=await fetch("/api/hitech/media",{method:"POST",credentials:"same-origin",body:file,headers:{"Content-Type":file.type,"X-File-Name":encodeURIComponent(file.name),"X-Alt-Text":encodeURIComponent(alt),"X-Workspace-Revision":String(this.revision)}});
+    const data=await r.json() as {workspace?:AdminWorkspace;message?:string};
+    if(!r.ok||!data.workspace) throw new Error(data.message||"Upload failed. Please retry.");
+    this.revision=data.workspace.revision;
+    return data.workspace;
+  }
   subscribe(){return ()=>{};}
 }

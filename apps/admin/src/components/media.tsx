@@ -40,7 +40,7 @@ function MediaLibrary() {
     }
     try {
       await upload(file, alt);
-      notify("Image uploaded to local demo storage.");
+      notify(w.environment === "demo" ? "Image uploaded to local demo storage." : "Image uploaded securely.");
       setUploading(false);
       setFile(undefined);
       setAlt("");
@@ -60,7 +60,7 @@ function MediaLibrary() {
       <PageHeader
         title="Media library"
         description="Approved artwork and product images, with accessible descriptions and usage tracking."
-        actions={w.environment === "demo" ? (
+        actions={(
           <button
             className="button"
             onClick={() => {
@@ -71,7 +71,7 @@ function MediaLibrary() {
             <Upload size={16} />
             Upload image
           </button>
-        ) : undefined}
+        )}
       />
       <div className="media-toolbar">
         <label className="search-field">
@@ -215,7 +215,7 @@ function MediaDetails({
       !(await confirm({
         title: "Delete this image?",
         message:
-          "This will remove the unused image and its locally stored file.",
+          "This will remove the unused image and its stored file.",
         label: "Delete image",
       }))
     )

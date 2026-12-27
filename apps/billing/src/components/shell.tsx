@@ -256,7 +256,7 @@ export function Shell({ children: content }: { children: ReactNode }) {
                 <p>
                   {session.demo ? "Local demonstration session. Production sign-in is not connected." : "Authenticated private workspace."}
                 </p>
-                {!session.demo && <button onClick={() => window.location.assign(new URL("/cdn-cgi/access/logout", window.location.origin).href)}>Sign out</button>}
+                {!session.demo && <form action="/auth/logout" method="post"><button type="submit">Sign out</button></form>}
                 <Link href="/settings/workspace">
                   Workspace settings <ArrowUpRight size={13} />
                 </Link>

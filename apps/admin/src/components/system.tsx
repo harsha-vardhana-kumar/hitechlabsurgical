@@ -138,7 +138,7 @@ function Publishing() {
           type: "settings.publish",
           expectedRevision: w.settings.revision,
         });
-      notify("Published to the catalogue snapshot. The live website is unchanged.");
+      notify(w.environment === "demo" ? "Published to the local catalogue snapshot." : "Published to the website content service.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Publish failed.");
     }
@@ -170,13 +170,13 @@ function Publishing() {
           <CloudUpload size={24} />
         </div>
         <div>
-          <strong>{w.environment === "demo" ? "Demo publishing" : "Private snapshot publishing"} · no live website connection</strong>
+          <strong>{w.environment === "demo" ? "Demo publishing" : "Website publishing"}</strong>
           <p>
             Only validated, explicitly published content appears in this
             snapshot. Existing published versions survive draft edits.
           </p>
         </div>
-        <Status value={w.environment === "demo" ? "Demo" : "Snapshot"} />
+        <Status value={w.environment === "demo" ? "Demo" : "Published"} />
       </div>
       <ErrorSummary message={error} />
       {download && (

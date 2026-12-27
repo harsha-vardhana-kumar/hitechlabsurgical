@@ -201,7 +201,7 @@ function CategoryForm({
           !(await confirm({
             title: "Unpublish category?",
             message:
-              "The category will be removed from the published demo catalogue.",
+              "The category will be removed from the published catalogue.",
             label: "Unpublish category",
           }))
         )
@@ -220,7 +220,7 @@ function CategoryForm({
           id: c.id,
           expectedRevision: c.revision,
         });
-        notify("Category published to the demo catalogue.");
+        notify("Category published.");
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Publish failed.");

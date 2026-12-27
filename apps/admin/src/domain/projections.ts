@@ -126,7 +126,7 @@ export function publishedSite(w: AdminWorkspace): PublishedSite {
     pages,
     settings: w.settings.published
       ? {
-          business: publicBusiness(w.settings.published.business),
+          business: publicBusiness(w.settings.published.business, w.settings.published.site.publicContacts),
           site: siteFields(w.settings.published.site),
         }
       : undefined,

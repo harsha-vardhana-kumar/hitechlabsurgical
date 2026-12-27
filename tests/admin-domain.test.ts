@@ -124,7 +124,11 @@ test("business defaults contain confirmed identity and no invented contacts or P
   assert.equal(confirmedBusiness.tradeName, "HITECH LIFE SCIENCE & SURGICALS");
   assert.equal(confirmedBusiness.phone1, "8143274589");
   assert.equal(confirmedBusiness.phone2, "8019031114");
-  for (const k of ["pan", "email", "pincode", "addressLine1"] as const)
+  assert.equal(confirmedBusiness.pincode,"534447");
+  assert.equal(confirmedBusiness.addressLine1,"Anand Regency Road");
+  assert.equal(confirmedBusiness.addressLine2,"Near Rotary Club");
+  assert.equal(confirmedBusiness.city,"Jangareddigudem");
+  for (const k of ["pan", "email"] as const)
     assert.equal(confirmedBusiness[k], "");
 });
 test("business validation checks GST state, phone, email, PAN and pincode", () => {

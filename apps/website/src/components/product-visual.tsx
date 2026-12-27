@@ -5,9 +5,9 @@ import { useState } from 'react';
 import type { Product } from '@hitech/types';
 import { getCategory } from '@/data/categories';
 
-export function ProductVisual({ product, large = false, eager = false }: { product: Pick<Product, 'image' | 'imageAlt' | 'category' | 'name'>; large?: boolean; eager?: boolean }) {
+export function ProductVisual({ product, large = false, eager = false }: { product: Pick<Product, 'image' | 'imageAlt' | 'category' | 'name' | 'categoryImage' | 'categoryName'>; large?: boolean; eager?: boolean }) {
   const [failed, setFailed] = useState(false);
-  const base = failed ? '/images/product-placeholder.svg' : product.image || getCategory(product.category)?.image || '/images/product-placeholder.svg';
+  const base = failed ? '/images/product-placeholder.svg' : product.image || product.categoryImage || getCategory(product.category)?.image || '/images/product-placeholder.svg';
   // Separate the above-fold illustration URL from lazy thumbnails of the same asset.
   const src = (large || eager) && !product.image && !failed ? `${base}?view=lead` : base;
   return <div className={`product-visual${large ? ' product-visual-large' : ''}`}>

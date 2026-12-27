@@ -32,7 +32,7 @@ test("catalogue release, enquiry history and centralized settings through the pr
   const categoryUrl = page.url();
   await click(page, "Publish category");
   await expect(
-    page.getByText("Category published to the demo catalogue."),
+    page.getByText("Category published."),
   ).toBeVisible();
 
   await page.goto("/media");
@@ -135,7 +135,7 @@ test("catalogue release, enquiry history and centralized settings through the pr
   await expect(page.getByLabel("Display order")).toHaveValue("9");
   await click(page, "Publish category");
   await expect(
-    page.getByText("Category published to the demo catalogue."),
+    page.getByText("Category published."),
   ).toBeVisible();
 
   await page.goto("/featured");
@@ -149,7 +149,7 @@ test("catalogue release, enquiry history and centralized settings through the pr
   await click(page, "Save changes");
   await click(page, "Publish settings");
   await expect(
-    page.getByText("Public-safe configuration published to the demo snapshot."),
+    page.getByText("Public configuration published."),
   ).toBeVisible();
   await page.goto("/publishing");
   await expect(page.getByText("9000001234", { exact: true })).toBeVisible();

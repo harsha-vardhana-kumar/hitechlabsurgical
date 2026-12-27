@@ -46,7 +46,7 @@ export function uid() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 function requireValue(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
+  if (!condition) throw new ValidationError({form:message});
 }
 export function audit(
   w: Workspace,
@@ -150,6 +150,9 @@ export function saveProduct(
   const p = structuredClone(input);
   p.id ||= uid();
   const index = w.products.findIndex((x) => x.id === p.id);
+  // Catalogue links are server-assigned identities, never editable commercial fields.
+  if(index>=0) p.catalogueProductId=w.products[index].catalogueProductId;
+  else delete p.catalogueProductId;
   if (index >= 0 && w.movements.some((m) => m.productId === p.id))
     requireValue(
       p.batchTracking === w.products[index].batchTracking &&
@@ -397,6 +400,7 @@ export function saveDocument(
       ),
       "Choose active products and retain their configured stock unit. Unit conversions are not configured.",
     );
+  for(const item of d.items) item.receivedMilli=0;
   d.taxPolicy.placeOfSupply = d.placeOfSupply;
   validateDocument(d);
   if (old) {

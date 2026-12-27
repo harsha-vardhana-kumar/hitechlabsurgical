@@ -9,7 +9,7 @@
     "lint": "eslint src --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --import tsx --test ../../tests/admin-*.test.ts",
-    "build:cf": "opennextjs-cloudflare build"
+    "build:cf": "node ../../scripts/build-cloudflare.mjs admin"
   },
   "dependencies": {
     "@hitech/config": "*",

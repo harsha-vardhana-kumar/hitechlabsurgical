@@ -58,6 +58,7 @@ export interface Party {
 }
 export interface Product {
   id: ID;
+  catalogueProductId?: string;
   name: string;
   sku: string;
   category: string;

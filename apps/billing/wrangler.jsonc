@@ -9,9 +9,7 @@
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS",
-    "run_worker_first": [
-      "/api/hitech/*"
-    ],
+    "run_worker_first": true,
     "html_handling": "none",
     "not_found_handling": "none"
   },
@@ -21,8 +19,13 @@
     {
       "binding": "DB",
       "database_name": "hitech-billing-prod",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "fd259eda-7a37-44ca-bea0-7f2bf238d621",
       "migrations_dir": "../../cloudflare/migrations"
+    },
+    {
+      "binding": "CATALOG_DB",
+      "database_name": "hitech-admin-prod",
+      "database_id": "95be5fb4-3c84-42ad-b922-46dffb318c9f"
     }
   ],
   "vars": {
@@ -31,6 +34,11 @@
     "NEXT_PUBLIC_BILLING_MODE": "cloudflare"
   },
   "observability": {
-    "enabled": false
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
   }
 }

@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   allowedDevOrigins: ['terminal.local'],
   images: {
+    unoptimized: process.env.HITECH_CLOUDFLARE_BUILD === 'true',
+    remotePatterns: [{protocol:'https',hostname:'hitech-admin.hitech-lifesciences.workers.dev',pathname:'/api/public/media/**'}],
     localPatterns: [
       { pathname: '/images/**', search: '' },
       { pathname: '/images/**', search: '?view=lead' },

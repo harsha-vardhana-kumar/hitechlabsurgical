@@ -434,14 +434,14 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             )}
             <p className="callout">
-              {session.demo ? "No live website connection. Demo activity is saved only in this browser." : "Published snapshots do not yet update the live website."}
+              {session.demo ? "No live website connection. Demo activity is saved only in this browser." : "Published content is available through the website content service."}
             </p>
           </div>
         </Modal>
       )}
       {userMenu && !session.demo && (
         <Modal title="Signed-in account" onClose={() => setUserMenu(false)}>
-          <p>{session.name} · {session.role}</p><button onClick={() => window.location.assign(new URL("/cdn-cgi/access/logout", window.location.origin).href)}>Sign out</button>
+          <p>{session.name} · {session.role}</p><form action="/auth/logout" method="post"><button type="submit">Sign out</button></form>
         </Modal>
       )}
       {userMenu && session.demo && (

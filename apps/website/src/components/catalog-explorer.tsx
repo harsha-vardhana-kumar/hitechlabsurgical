@@ -3,20 +3,19 @@
 import { useDeferredValue, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Search, SearchX, X } from 'lucide-react';
-import type { Product } from '@hitech/types';
-import { categories } from '@/data/categories';
+import type { Category, Product } from '@hitech/types';
 import { filterProducts } from '@/services/catalog';
 import { ProductCard } from './product-card';
 import { TextLink } from './common';
 
-export function CatalogExplorer({ products }: { products: readonly Product[] }) {
+export function CatalogExplorer({ products, categories }: { products: readonly Product[]; categories:readonly Category[] }) {
   const params = useSearchParams();
   const initialCategory = params.get('category') || 'all';
   const query = params.get('q') || '';
   const category = categories.some(item => item.id === initialCategory) ? initialCategory : 'all';
   const [sort, setSort] = useState('catalogue');
   const deferredQuery = useDeferredValue(query);
-  const filtered = filterProducts(products, deferredQuery, category);
+  const filtered = filterProducts(products, deferredQuery, category, categories);
   if (sort === 'az') filtered.sort((a,b) => a.name.localeCompare(b.name));
   const updateUrl = (nextQuery: string, nextCategory: string) => {
     const next = new URLSearchParams();

@@ -1,7 +1,7 @@
 name: Application checks
 on:
   push:
-    branches: [main]
+    branches: [main, 'cloudflare/production-delivery-*']
   pull_request:
 permissions:
   contents: read
@@ -22,6 +22,10 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Verify the three production builds in Chromium
         run: npm run test:browser
+      - name: Build connected workspaces against an isolated test API
+        run: node scripts/build-connected-test.mjs
+      - name: Verify authenticated publishing across all three apps
+        run: npx playwright test --config playwright.connected.config.ts
       - name: Retain browser results and desktop preview
         if: always()
         uses: actions/upload-artifact@v4

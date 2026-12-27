@@ -73,7 +73,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [service, production]);
   useEffect(() => {
     void load();
-    if (production) return;
+    if (production) {
+      const refresh=()=>{ if(document.visibilityState==='visible') void load(); };
+      window.addEventListener('focus',refresh);
+      return ()=>window.removeEventListener('focus',refresh);
+    }
     return service.subscribe(() => {
       void load();
     });

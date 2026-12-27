@@ -8,14 +8,14 @@ import { Brand } from './brand';
 
 const navigation = [{ href: '/', name: 'Home' }, { href: '/products', name: 'Products' }, { href: '/about', name: 'About Us' }, { href: '/industries', name: 'Industries' }, { href: '/contact', name: 'Contact' }];
 
-export function Header() {
+export function Header({logo}:{logo?:string}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const active = (href: string) => href === '/' ? pathname === '/' : pathname.startsWith(href);
   return <header className="site-header" onKeyDown={event => { if (event.key === 'Escape' && open) { setOpen(false); toggle.current?.focus(); } }}>
     <div className="container header-inner">
-      <Brand />
+      <Brand source={logo} />
       <nav className="desktop-nav" aria-label="Main navigation">{navigation.map(item => <Link key={item.href} href={item.href} aria-current={active(item.href) ? 'page' : undefined}>{item.name}</Link>)}</nav>
       <Link className="button button-primary header-quote" href="/contact">Request a Quote <ArrowUpRight size={17} aria-hidden="true" /></Link>
       <button className="menu-toggle" type="button" ref={toggle} aria-controls="mobile-navigation" aria-expanded={open} aria-label={open ? 'Close navigation' : 'Open navigation'} onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</button>

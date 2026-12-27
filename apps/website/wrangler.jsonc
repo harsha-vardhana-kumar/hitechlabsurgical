@@ -1,0 +1,14 @@
+{
+  "name": "hitech-website",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-09-24",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {"directory": ".open-next/assets", "binding": "ASSETS", "html_handling": "none", "not_found_handling": "none"},
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled": true, "head_sampling_rate": 0.1, "traces": {"enabled": true, "head_sampling_rate": 0.1}},
+  "vars": {
+    "HITECH_CONTENT_API_URL": "https://hitech-admin.hitech-lifesciences.workers.dev/api/public",
+    "NEXT_PUBLIC_CONTENT_API_URL": "https://hitech-admin.hitech-lifesciences.workers.dev/api/public"
+  }
+}

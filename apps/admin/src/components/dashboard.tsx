@@ -122,7 +122,7 @@ export default function Dashboard() {
         <div>
           <strong>A safe space to prepare your website.</strong>
           <p>
-            {w.environment === "demo" ? "Demo Workspace · 55 catalogue items imported as drafts. Sample enquiries are fictional. Publishing here does not change the live website." : "55 catalogue entries imported as drafts. Publishing creates a private snapshot; the live website is not connected yet."}
+            {w.environment === "demo" ? "Demo Workspace · 55 catalogue items imported as drafts. Sample enquiries are fictional. Publishing here does not change the live website." : "Shared catalogue, enquiries and content. Publish approved changes to make them available on the website."}
           </p>
         </div>
         <span className="banner-tag">{w.environment === "demo" ? "BROWSER LOCAL" : "PRIVATE DATABASE"}</span>

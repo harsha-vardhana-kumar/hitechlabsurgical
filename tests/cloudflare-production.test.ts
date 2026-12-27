@@ -1,36 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
-import { type Database, type Statement, type QueryResult } from "../cloudflare/store";
+import { LocalD1 } from "./helpers/local-d1";
 import { handleWorkspaceApi } from "../cloudflare/api";
 import { verifyAccess } from "../cloudflare/access";
 import { blankParty, blankProduct, blankDocument, productLine } from "../apps/billing/src/services/commands";
 import type { Workspace } from "../apps/billing/src/domain/types";
 import type { AdminWorkspace } from "@hitech/types/admin";
-class LocalStatement implements Statement {
-  args: (string|number)[]=[];
-  constructor(readonly sql:string) {}
-  bind(...args:(string|number)[]) {this.args=args;return this;}
-}
-class LocalD1 implements Database {
-  readonly sqlite=new DatabaseSync(":memory:");
-  constructor(){this.sqlite.exec(readFileSync("cloudflare/migrations/0001_workspace.sql","utf8"));}
-  prepare(sql:string){return new LocalStatement(sql);}
-  async batch(stmts:Statement[]):Promise<QueryResult[]>{
-    this.sqlite.exec("BEGIN");
-    try {
-      const results=stmts.map(stmt=>{
-        const {sql,args}=stmt as LocalStatement;
-        const s=this.sqlite.prepare(sql);
-        return sql.trim().startsWith("SELECT")
-          ? {success:true,results:s.all(...args),meta:{changes:0}}
-          : {success:true,results:[],meta:{changes:Number(s.run(...args).changes)}};
-      });
-      this.sqlite.exec("COMMIT");return results;
-    }catch(e){this.sqlite.exec("ROLLBACK");throw e;}
-  }
-}
 const origin="https://sample.example";
 const owner=async()=>({id:"test-owner",email:"owner@example.com"});
 const encode=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString("base64url");

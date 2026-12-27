@@ -35,7 +35,7 @@ export default function Enquiries({
   const { session } = useWorkspace();
   return (
     <Access permission="enquiries.manage">
-      {id === "new" && !session.demo ? <p>Public enquiry ingestion is not yet configured.</p> : id === "new" ? (
+      {id === "new" && !session.demo ? <p>New enquiries arrive securely from the public website.</p> : id === "new" ? (
         <NewEnquiry key={kind} kind={kind} />
       ) : id ? (
         <EnquiryDetail id={id} key={id} />
@@ -126,8 +126,7 @@ function EnquiryList({ kind }: { kind: "quote" | "contact" }) {
       <div className="callout">
         <FlaskConical size={18} />
         <p>
-          Sample enquiries are fictional. There is no live connection to the
-          public website form.
+          {w.environment === "demo" ? "Sample enquiries are fictional. There is no live connection to the public website form." : "Website enquiries are stored securely. Internal notes stay private."}
         </p>
       </div>
       {download && (
@@ -138,7 +137,7 @@ function EnquiryList({ kind }: { kind: "quote" | "contact" }) {
           <a
             className="button small secondary"
             href={download}
-            download={`hitech-demo-${route}.csv`}
+            download={`hitech-${w.environment === "demo" ? "demo-" : ""}${route}.csv`}
           >
             Save CSV
           </a>
