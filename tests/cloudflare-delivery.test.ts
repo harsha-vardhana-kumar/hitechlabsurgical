@@ -30,6 +30,7 @@ test("Owner login: cookie security, rejected credentials, CSRF, expiry, logout a
   assert.equal((await login(password,"other")).status,401);
   assert.equal((await login(password,"TestOwner","https://other.example")).status,403);
   const response=await login();assert.equal(response.status,303);
+  assert.equal(response.headers.get('Referrer-Policy'),'same-origin');
   const cookie=response.headers.get("set-cookie")!;
   for(const flag of ["__Host-hitech_session=","Secure","HttpOnly","SameSite=Strict","Path=/"]) assert.ok(cookie.includes(flag));
   const authenticated=new Request(get(),{headers:{cookie}});

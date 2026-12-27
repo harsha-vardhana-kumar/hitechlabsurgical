@@ -1,7 +1,7 @@
 import { ApiError } from "./store";
 export const privateHeaders = {
   "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
-  "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "same-origin",
   "X-Frame-Options": "DENY",
 };
 export function sameOrigin(req: Request) {
