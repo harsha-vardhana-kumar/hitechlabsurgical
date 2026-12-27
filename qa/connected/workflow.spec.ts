@@ -53,11 +53,14 @@ test('authenticated persistent publishing reaches Website and Billing, then arch
   await page.goto(admin+'/enquiries/quotes');
   await expect(page.getByText('Synthetic QA Contact',{exact:true}).first()).toBeVisible();
   await page.goto(productUrl);
-  await page.getByRole('button',{name:'Archive',exact:true}).first().click();
-  await page.getByRole('dialog').getByRole('button',{name:'Confirm',exact:true}).click();
+  await page.getByRole('button',{name:'Archive product',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Archive product',exact:true}).click();
+  await expect(page).toHaveURL(admin+'/products');
+  await page.goto(productUrl);
   await expect(page.locator('.editor-status').first()).toContainText('Archived');
   const archived=await(await page.request.get(admin+'/api/public/site')).json();
   expect(archived.products.some((p:{id:string})=>p.id===product.id)).toBe(false);
+  await page.getByRole('button',{name:/Open user menu/}).click();
   await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await expect(page.getByRole('heading',{name:/sign in/i})).toBeVisible();
   expect((await page.request.get(admin+'/api/hitech/workspace')).status()).toBe(401);

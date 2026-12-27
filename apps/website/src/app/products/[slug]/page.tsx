@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowUpRight } from 'lucide-react';
 import { Badge, SectionHeading } from '@hitech/ui';
-import { getProducts } from '@/services/catalog';
 import { getCatalogue, seoMetadata } from '@/services/published';
 import { Breadcrumbs, JsonLd, TextLink } from '@/components/common';
 import { ProductVisual } from '@/components/product-visual';
@@ -11,7 +10,9 @@ import { ProductCard } from '@/components/product-card';
 import { company } from '@/config/company';
 
 type Props = { params: Promise<{ slug: string }> };
-export function generateStaticParams() { return process.env.HITECH_CONTENT_API_URL ? [] : getProducts().map(product => ({ slug: product.slug })); }
+// Published slugs can change after deployment. Resolve each request against the
+// published catalogue instead of treating new slugs as static ISR pages.
+export const dynamic = 'force-dynamic';
 // Unknown slugs reach the explicit notFound() guard below.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const {products,site}=await getCatalogue();
