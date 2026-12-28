@@ -51,7 +51,9 @@ test('authenticated persistent publishing reaches Website and Billing, then arch
   const enquiry=await page.request.post(admin+'/api/public/enquiries',{headers:{Origin:'http://localhost:3218'},data:{token:'isolated-verification-token',requestId:crypto.randomUUID(),request:{fullName:'Synthetic QA Contact',organisation:'Isolated test',email:'qa@example.com',phone:'9000000000',city:'Test City',product:product.name,quantity:'1',message:'A test request with no real customer data.'}}});
   expect(enquiry.status()).toBe(201);
   await page.goto(admin+'/enquiries/quotes');
-  await expect(page.getByText('Synthetic QA Contact',{exact:true}).first()).toBeVisible();
+  await expect(page.getByRole('link',{name:/Isolated test.*Synthetic QA Contact/})).toBeVisible();
+  const savedEnquiry=(await(await page.request.get(admin+'/api/hitech/workspace')).json()).workspace.enquiries.find((e:{name:string})=>e.name==='Synthetic QA Contact');
+  expect(savedEnquiry).toMatchObject({kind:'quote',demo:false,status:'New',productName:product.name});
   await page.goto(productUrl);
   await page.getByRole('button',{name:'Archive product',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Archive product',exact:true}).click();
