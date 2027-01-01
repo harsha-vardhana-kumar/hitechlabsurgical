@@ -28,7 +28,7 @@ export function DocumentPreview({
               alt={c.business.name}
               loading="eager"
             />
-            {c.business.name !== "Hitech Lab & Surgical Solutions" && (
+            {c.business.name !== "Hitech Life Science & Surgicals" && (
               <h3>{c.business.name}</h3>
             )}
             {c.businessLines.map((text, i) => (

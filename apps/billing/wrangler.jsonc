@@ -19,13 +19,13 @@
     {
       "binding": "DB",
       "database_name": "hitech-billing-prod",
-      "database_id": "fd259eda-7a37-44ca-bea0-7f2bf238d621",
+      "database_id": "8aa0599b-f45e-4c13-905b-b23c531b9dea",
       "migrations_dir": "../../cloudflare/migrations"
     },
     {
       "binding": "CATALOG_DB",
       "database_name": "hitech-admin-prod",
-      "database_id": "95be5fb4-3c84-42ad-b922-46dffb318c9f"
+      "database_id": "4726f8be-2350-464c-9cab-7eca5603a9eb"
     }
   ],
   "vars": {

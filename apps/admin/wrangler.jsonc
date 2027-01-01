@@ -19,7 +19,7 @@
     {
       "binding": "DB",
       "database_name": "hitech-admin-prod",
-      "database_id": "95be5fb4-3c84-42ad-b922-46dffb318c9f",
+      "database_id": "4726f8be-2350-464c-9cab-7eca5603a9eb",
       "migrations_dir": "../../cloudflare/migrations"
     }
   ],
@@ -34,14 +34,14 @@
   "vars": {
     "HITECH_WORKSPACE_STAGE": "production",
     "NEXT_PUBLIC_ADMIN_MODE": "cloudflare",
-    "PUBLIC_SITE_URL": "https://hitech-admin.hitech-lifesciences.workers.dev",
-    "PUBLIC_ORIGINS": "https://hitechlabsurgical.com,https://www.hitechlabsurgical.com,https://hitech-website.hitech-lifesciences.workers.dev,https://hitechlifescienceandsurgicals.com,https://www.hitechlifescienceandsurgicals.com,https://website-one-henna-42.vercel.app",
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAHC6zJzvy7LWaCYu"
+    "PUBLIC_SITE_URL": "https://admin.hitechlifescienceandsurgicals.com",
+    "PUBLIC_ORIGINS": "https://hitechlabsurgical.com,https://www.hitechlabsurgical.com,https://hitech-website.hitechlifescience7.workers.dev,https://hitechlifescienceandsurgicals.com,https://www.hitechlifescienceandsurgicals.com,https://website-one-henna-42.vercel.app",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAHMeGuJHw4jdBKHP"
   },
   "kv_namespaces": [
     {
       "binding": "MEDIA",
-      "id": "10c66e1824a54beaaf609fb0e655f979"
+      "id": "a9029a2b762b44748d77a12113b3de56"
     }
   ]
 }

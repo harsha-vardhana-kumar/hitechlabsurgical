@@ -130,7 +130,7 @@ export function Shell({ children: content }: { children: ReactNode }) {
                 ? "/brand/hitech-mark.svg"
                 : "/brand/hitech-logo.svg"
             }
-            alt="Hitech Lab & Surgical Solutions"
+            alt="Hitech Life Science & Surgicals"
             width={collapsed && !mobile ? 36 : 178}
             height={44}
             loading="eager"

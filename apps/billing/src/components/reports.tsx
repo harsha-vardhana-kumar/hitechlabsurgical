@@ -150,7 +150,7 @@ export function Reports() {
         )}
       </Panel>
       <div className="print-report">
-        <p>Hitech Lab & Surgical Solutions · DEMO WORKSPACE</p>
+        <p>Hitech Life Science & Surgicals · DEMO WORKSPACE</p>
         <h2>{reportNames[kind]}</h2>
         <p>
           {from || "All dates"} — {to || today()}

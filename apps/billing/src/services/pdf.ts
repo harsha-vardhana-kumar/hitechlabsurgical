@@ -200,7 +200,7 @@ export async function createDocumentPdf(
     }
   }
   newPage();
-  if (c.business.name !== "Hitech Lab & Surgical Solutions")
+  if (c.business.name !== "Hitech Life Science & Surgicals")
     paragraph(c.business.name, 10, true);
   for (const v of c.businessLines) paragraph(v, 8, false, muted);
   y -= 10;

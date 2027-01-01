@@ -134,7 +134,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           src="/brand/hitech-logo.svg"
           width={230}
           height={57}
-          alt="Hitech Lab & Surgical Solutions"
+          alt="Hitech Life Science & Surgicals"
           loading="eager"
         />
         <h1>{error ? "Workspace unavailable" : "Opening your workspace…"}</h1>
