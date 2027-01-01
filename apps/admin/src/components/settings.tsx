@@ -1,18 +1,22 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import Image from "next/image";
 import {
-  Save,
+  ArrowRight,
   CloudUpload,
   ShieldCheck,
   Plus,
   Check,
   Minus,
+  TriangleAlert,
 } from "lucide-react";
 import type { AdminUser, Role } from "@hitech/types/admin";
 import type { BusinessProfile } from "@hitech/types/business";
 import { uniqueId } from "@hitech/utils";
 import { brand } from "@hitech/brand";
+import { publicIdentity } from "@hitech/config/public-identity";
+import { BrandLockup } from "@hitech/ui";
 import { useWorkspace, useDraft } from "./provider";
 import {
   PageHeader,
@@ -25,6 +29,8 @@ import {
 } from "./ui";
 import { SeoFields } from "./seo-fields";
 import { MediaImage } from "./media-image";
+import { MediaPicker } from "./media-picker";
+import { SaveBar } from "./save-bar";
 import { roles, permissions, rolePermissions } from "../domain/permissions";
 import { Access } from "./access";
 const tabs = [
@@ -34,6 +40,51 @@ const tabs = [
   ["brand", "Brand settings"],
   ["users", "Users & roles"],
 ];
+function SettingsNav({ section }: { section: string }) {
+  const { allowed } = useWorkspace();
+  return (
+    <nav className="tabs" aria-label="Settings sections">
+      {tabs
+        .filter(([id]) =>
+          allowed(id === "users" ? "users.manage" : "settings.manage"),
+        )
+        .map(([id, name]) => (
+          <Link
+            className={section === id ? "active" : ""}
+            aria-current={section === id ? "page" : undefined}
+            href={`/settings/${id}`}
+            key={id}
+          >
+            {name}
+          </Link>
+        ))}
+    </nav>
+  );
+}
+const contactFields: [keyof BusinessProfile, string][] = [
+  ["phone1", "phone 1"],
+  ["phone2", "phone 2"],
+  ["email", "official email"],
+  ["whatsapp", "official WhatsApp"],
+  ["addressLine1", "address"],
+  ["city", "city"],
+  ["pincode", "pincode"],
+];
+/** Lists only what is blank in the saved record, so the note can never go stale. */
+function MissingContacts({ business }: { business: BusinessProfile }) {
+  const missing = contactFields
+    .filter(([key]) => !business[key].trim())
+    .map(([, label]) => label);
+  return missing.length ? (
+    <p className="callout warning">
+      <TriangleAlert size={18} />
+      <span>
+        Still blank: {missing.join(", ")}. Add each one once the business
+        confirms it.
+      </span>
+    </p>
+  ) : null;
+}
 export default function Settings({ section }: { section: string }) {
   return (
     <Access
@@ -70,6 +121,7 @@ function SettingsForm({ section }: { section: string }) {
     }
   };
   const publish = async () => {
+    setError("");
     try {
       await run({ type: "settings.publish", expectedRevision: s.revision });
       notify("Public-safe configuration published to the demo snapshot.");
@@ -93,40 +145,8 @@ function SettingsForm({ section }: { section: string }) {
       <PageHeader
         title={tabs.find(([k]) => k === section)?.[1] || "Settings"}
         description="One business configuration, with explicit boundaries for public and private fields."
-        actions={
-          <>
-            <button
-              className="button secondary"
-              disabled={busy}
-              onClick={() => void save()}
-            >
-              <Save size={16} />
-              Save changes
-            </button>
-            <button
-              className="button"
-              disabled={dirty || busy}
-              onClick={() => void publish()}
-            >
-              <CloudUpload size={16} />
-              Publish settings
-            </button>
-          </>
-        }
       />
-      <div className="tabs settings-tabs">
-        {tabs
-          .filter(([id]) => id !== "users")
-          .map(([id, name]) => (
-            <Link
-              className={section === id ? "active" : ""}
-              href={`/settings/${id}`}
-              key={id}
-            >
-              {name}
-            </Link>
-          ))}
-      </div>
+      <SettingsNav section={section} />
       <ErrorSummary message={error} />
       <div className="editor-grid">
         <div>
@@ -144,7 +164,10 @@ function SettingsForm({ section }: { section: string }) {
                   ])}
                 </div>
               </Panel>
-              <Panel title="Business address">
+              <Panel
+                title="Business address"
+                description="The only place to edit the address. Contact information and the public snapshot use it too."
+              >
                 <div className="form-grid">
                   {fields([
                     ["addressLine1", "Address line 1"],
@@ -178,21 +201,35 @@ function SettingsForm({ section }: { section: string }) {
                   ])}
                 </div>
               </Panel>
-              <Panel title="Public address">
-                <div className="form-grid">
-                  {fields([
-                    ["addressLine1", "Address line 1"],
-                    ["addressLine2", "Address line 2"],
-                    ["city", "City"],
-                    ["district", "District"],
-                    ["pincode", "Pincode"],
-                  ])}
-                </div>
+              <Panel
+                title="Public address"
+                description="Same record as the business address, shown here for reference."
+                action={
+                  <Link className="text-link" href="/settings/business">
+                    Edit in Business profile <ArrowRight size={16} />
+                  </Link>
+                }
+              >
+                <dl className="detail-list">
+                  {(
+                    [
+                      ["addressLine1", "Address line 1"],
+                      ["addressLine2", "Address line 2"],
+                      ["city", "City"],
+                      ["district", "District"],
+                      ["pincode", "Pincode"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd className={s.business[key] ? "" : "is-blank"}>
+                        {s.business[key] || "Not provided"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               </Panel>
-              <p className="callout">
-                Enter the phone numbers and registered address after the
-                business confirms them. Contact fields start blank.
-              </p>
+              <MissingContacts business={s.business} />
             </>
           )}
           {section === "website" && (
@@ -263,7 +300,7 @@ function SettingsForm({ section }: { section: string }) {
                       }
                     />
                   </Field>
-                  <label className="check">
+                  <label className="check align-control">
                     <input
                       type="checkbox"
                       checked={s.site.analyticsEnabled}
@@ -289,56 +326,71 @@ function SettingsForm({ section }: { section: string }) {
           )}
           {section === "brand" && (
             <>
-              <Panel title="Approved brand assets">
+              <div className="callout warning">
+                <TriangleAlert size={18} />
+                <div>
+                  <strong>Updated logo artwork is still pending.</strong>
+                  <p>
+                    The full logo file carries the earlier descriptor, not{" "}
+                    {publicIdentity.tradeName}. Until approved artwork arrives,
+                    the apps pair the H-and-flask mark with the trade name as
+                    text.
+                  </p>
+                </div>
+              </div>
+              <Panel title="Brand in use">
+                <div className="brand-pair">
+                  <div>
+                    <BrandLockup
+                      name={publicIdentity.tradeName}
+                      mark={
+                        <Image src={brand.mark} width={46} height={46} alt="" />
+                      }
+                    />
+                  </div>
+                  <div className="on-navy">
+                    <BrandLockup
+                      inverse
+                      name={publicIdentity.tradeName}
+                      mark={
+                        <Image
+                          src={brand.markWhite}
+                          width={46}
+                          height={46}
+                          alt=""
+                        />
+                      }
+                    />
+                  </div>
+                </div>
+              </Panel>
+              <Panel
+                title="Approved brand assets"
+                description="Stored with the site settings. The artwork itself cannot be edited here."
+              >
                 <div className="brand-preview">
                   <MediaImage id={s.site.logoId} />
                 </div>
                 <div className="form-grid">
-                  <Field label="Website logo">
-                    <select
-                      value={s.site.logoId}
-                      onChange={(e) =>
-                        setValue({
-                          ...s,
-                          site: { ...s.site, logoId: e.target.value },
-                        })
-                      }
-                    >
-                      {w.media
-                        .filter((m) => m.type === "logo")
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.fileName}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                  <Field label="Favicon">
-                    <select
-                      value={s.site.faviconId}
-                      onChange={(e) =>
-                        setValue({
-                          ...s,
-                          site: { ...s.site, faviconId: e.target.value },
-                        })
-                      }
-                    >
-                      {w.media
-                        .filter((m) => m.type === "logo")
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.fileName}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
+                  <MediaPicker
+                    label="Website logo"
+                    types={["logo"]}
+                    clearable={false}
+                    value={s.site.logoId}
+                    onChange={(logoId) =>
+                      setValue({ ...s, site: { ...s.site, logoId } })
+                    }
+                  />
+                  <MediaPicker
+                    label="Favicon"
+                    types={["logo"]}
+                    clearable={false}
+                    value={s.site.faviconId}
+                    onChange={(faviconId) =>
+                      setValue({ ...s, site: { ...s.site, faviconId } })
+                    }
+                  />
                 </div>
-                <p className="panel-note">
-                  The approved H + flask artwork is preserved exactly, including
-                  its existing descriptor. The confirmed trade name is displayed
-                  separately. Updating the logo artwork requires a separately
-                  approved brand change.
-                </p>
               </Panel>
               <Panel title="Identity tokens">
                 <div className="brand-swatches">
@@ -362,24 +414,25 @@ function SettingsForm({ section }: { section: string }) {
             </>
           )}
         </div>
-        <aside>
+        <aside aria-label="Configuration status">
           <Panel title="Shared configuration">
             <div className="stack">
-              <ShieldCheck size={26} className="teal" />
               <strong>{w.settings.business.tradeName}</strong>
               <p className="small-text muted">
                 Admin screens read the same settings record. Public projections
                 omit legal name, GSTIN and PAN. Publishing creates a separate
                 public-safe snapshot.
               </p>
-              <Status
-                value={
-                  w.settings.revision === w.settings.publishedRevision
-                    ? "Published"
-                    : "Draft"
-                }
-              />
-              <small>Revision {w.settings.revision}</small>
+              <div className="editor-status">
+                <Status
+                  value={
+                    w.settings.revision === w.settings.publishedRevision
+                      ? "Published"
+                      : "Draft"
+                  }
+                />
+                <span>Version {w.settings.revision}</span>
+              </div>
             </div>
           </Panel>
           <Panel title="Deployment boundary">
@@ -389,23 +442,37 @@ function SettingsForm({ section }: { section: string }) {
               they never depend on this browser’s storage.
             </p>
             <Link className="text-link" href="/publishing">
-              Review published values →
+              Review published values <ArrowRight size={16} />
             </Link>
           </Panel>
         </aside>
       </div>
-      <div className="form-bottom">
-        <span className="muted">
-          {dirty ? "Unsaved changes" : "Configuration saved"}
-        </span>
-        <button className="button" disabled={busy} onClick={() => void save()}>
-          <Save size={16} />
-          Save changes
+      <SaveBar
+        dirty={dirty}
+        busy={busy}
+        label="Save changes"
+        savedText="Configuration saved"
+        onSave={() => void save()}
+      >
+        <button
+          type="button"
+          className={`button ${dirty ? "secondary" : ""}`}
+          disabled={dirty || busy}
+          onClick={() => void publish()}
+        >
+          <CloudUpload size={16} />
+          Publish settings
         </button>
-      </div>
+      </SaveBar>
     </>
   );
 }
+/** "products.manage" reads as "Products: manage". */
+const permissionLabel = (permission: string) => {
+  const [area, verb] = permission.split(".");
+  const name = area === "seo" ? "SEO" : area[0].toUpperCase() + area.slice(1);
+  return `${name}: ${verb}`;
+};
 function Users() {
   const { workspace: w } = useWorkspace();
   const [editing, setEditing] = useState<AdminUser>();
@@ -433,13 +500,18 @@ function Users() {
           </button>
         }
       />
+      <SettingsNav section="users" />
       <p className="callout">
-        This is a role-permissions demonstration. Production requires Cognito
-        identity verification, MFA policies and server-side authorization.
+        <ShieldCheck size={18} />
+        <span>
+          This is a role-permissions demonstration. Production requires Cognito
+          identity verification, MFA policies and server-side authorization.
+        </span>
       </p>
       <Panel title="Demo workspace users">
         <DataTable
           rows={w.users}
+          noun="users"
           search={(u) => `${u.name} ${u.email} ${u.role}`}
           columns={[
             {
@@ -466,10 +538,17 @@ function Users() {
             {
               key: "actions",
               title: "Actions",
+              sortable: false,
               value: (u) => u.id,
               render: (u) => (
-                <button className="text-link" onClick={() => setEditing(u)}>
-                  Edit user →
+                <button
+                  type="button"
+                  className="text-link"
+                  aria-label={`Edit user ${u.name}`}
+                  onClick={() => setEditing(u)}
+                >
+                  Edit user
+                  <ArrowRight size={16} />
                 </button>
               ),
             },
@@ -477,32 +556,39 @@ function Users() {
         />
       </Panel>
       <Panel title="Permission matrix">
-        <div className="table-scroll permission-table">
+        <div
+          className="table-scroll permission-table"
+          role="region"
+          aria-label="Permission matrix"
+          tabIndex={0}
+        >
           <table>
             <thead>
               <tr>
-                <th>Permission</th>
+                <th scope="col">Permission</th>
                 {roles.map((r) => (
-                  <th key={r}>{r}</th>
+                  <th scope="col" key={r}>
+                    {r}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {permissions.map((p) => (
                 <tr key={p}>
-                  <th>{p.replaceAll(".", " · ")}</th>
+                  <th scope="row">{permissionLabel(p)}</th>
                   {roles.map((r) => (
                     <td key={r}>
                       {rolePermissions[r].includes(p) ? (
                         <Check
                           aria-label="Allowed"
-                          size={17}
+                          size={18}
                           className="teal"
                         />
                       ) : (
                         <Minus
                           aria-label="Not allowed"
-                          size={15}
+                          size={16}
                           className="muted"
                         />
                       )}

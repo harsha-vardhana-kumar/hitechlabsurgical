@@ -6,7 +6,7 @@ import {
   Plus,
   Download,
   ArrowLeft,
-  Save,
+  ArrowRight,
   MessageSquare,
   FlaskConical,
 } from "lucide-react";
@@ -25,6 +25,7 @@ import {
 import { enquiryTransitions } from "../services/commands";
 import { blankEnquiry } from "../domain/factories";
 import { Access } from "./access";
+import { SaveBar } from "./save-bar";
 export default function Enquiries({
   kind,
   id,
@@ -50,9 +51,9 @@ function EnquiryList({ kind }: { kind: "quote" | "contact" }) {
   const [assigned, setAssigned] = useState("");
   const [download, setDownload] = useState("");
   const route = kind === "quote" ? "quotes" : "contacts";
-  const rows = w.enquiries.filter(
+  const every = w.enquiries.filter((e) => e.kind === kind);
+  const rows = every.filter(
     (e) =>
-      e.kind === kind &&
       (!status || e.status === status) &&
       (!assigned || e.assignedTo === assigned),
   );
@@ -112,7 +113,7 @@ function EnquiryList({ kind }: { kind: "quote" | "contact" }) {
         actions={
           <>
             <button className="button secondary" onClick={prepare}>
-              <Download size={15} />
+              <Download size={16} />
               Prepare CSV
             </button>
             <Link className="button" href={`/enquiries/${route}/new`}>
@@ -146,6 +147,21 @@ function EnquiryList({ kind }: { kind: "quote" | "contact" }) {
       <Panel>
         <DataTable
           rows={rows}
+          total={every.length}
+          noun={kind === "quote" ? "quote requests" : "contact enquiries"}
+          emptyDescription="Create a fictional one to try the follow-up workflow."
+          emptyAction={
+            <Link className="button" href={`/enquiries/${route}/new`}>
+              <Plus size={16} />
+              Simulate enquiry
+            </Link>
+          }
+          onClearFilters={() => {
+            setStatus("");
+            setAssigned("");
+          }}
+          initialSort="date"
+          initialDescending
           search={(e) =>
             `${e.id} ${e.name} ${e.organisation} ${e.email} ${e.phone} ${e.productName} ${e.message} ${e.internalNotes}`
           }
@@ -220,13 +236,14 @@ function EnquiryList({ kind }: { kind: "quote" | "contact" }) {
             {
               key: "open",
               title: "Actions",
+              sortable: false,
               value: (e) => e.id,
               render: (e) => (
                 <Link
                   className="text-link"
                   href={`/enquiries/${route}/${e.id}`}
                 >
-                  Open enquiry →
+                  Open enquiry <ArrowRight size={16} />
                 </Link>
               ),
             },
@@ -239,7 +256,7 @@ function EnquiryList({ kind }: { kind: "quote" | "contact" }) {
 function NewEnquiry({ kind }: { kind: "quote" | "contact" }) {
   const { workspace: w, run, notify, busy } = useWorkspace();
   const [fresh] = useState(() => blankEnquiry(kind));
-  const { value: e, setValue, clean } = useDraft(fresh);
+  const { value: e, setValue, clean, dirty } = useDraft(fresh);
   const [error, setError] = useState("");
   const router = useRouter();
   const route = kind === "quote" ? "quotes" : "contacts";
@@ -260,7 +277,7 @@ function NewEnquiry({ kind }: { kind: "quote" | "contact" }) {
   return (
     <>
       <Link className="back-link" href={`/enquiries/${route}`}>
-        <ArrowLeft size={15} />
+        <ArrowLeft size={16} />
         Back to enquiries
       </Link>
       <PageHeader
@@ -268,13 +285,13 @@ function NewEnquiry({ kind }: { kind: "quote" | "contact" }) {
         description="Create a fictional request to test the admin follow-up workflow."
       />
       <ErrorSummary message={error} />
-      <Panel title="Sample enquiry details">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <Panel title="Sample enquiry details">
           <div className="form-grid">
             {(
               [
@@ -333,14 +350,14 @@ function NewEnquiry({ kind }: { kind: "quote" | "contact" }) {
               />
             </Field>
           </div>
-          <div className="form-bottom">
-            <span className="muted">Use fictional details only.</span>
-            <button className="button" disabled={busy}>
-              Create sample enquiry
-            </button>
-          </div>
-        </form>
-      </Panel>
+        </Panel>
+        <SaveBar
+          dirty={dirty}
+          busy={busy}
+          label="Create sample enquiry"
+          savedText="Use fictional details only"
+        />
+      </form>
     </>
   );
 }
@@ -350,7 +367,15 @@ function EnquiryDetail({ id }: { id: string }) {
   return initial ? (
     <EnquiryForm initial={initial} />
   ) : (
-    <Empty title="Enquiry not found" />
+    <Empty
+      page
+      title="Enquiry not found"
+      description="It may have been removed, or the address is incomplete."
+    >
+      <Link className="button secondary" href="/enquiries/quotes">
+        Return to quote requests
+      </Link>
+    </Empty>
   );
 }
 function EnquiryForm({ initial }: { initial: Enquiry }) {
@@ -382,22 +407,12 @@ function EnquiryForm({ initial }: { initial: Enquiry }) {
         className="back-link"
         href={`/enquiries/${e.kind === "quote" ? "quotes" : "contacts"}`}
       >
-        <ArrowLeft size={15} />
+        <ArrowLeft size={16} />
         All enquiries
       </Link>
       <PageHeader
         title={e.organisation || e.name}
         description={`${e.kind === "quote" ? "Quote request" : "Contact enquiry"} · ${e.id} · Sample record`}
-        actions={
-          <button
-            className="button"
-            disabled={busy}
-            onClick={() => void save()}
-          >
-            <Save size={16} />
-            Save updates
-          </button>
-        }
       />
       <ErrorSummary message={error} />
       <div className="editor-grid">
@@ -437,7 +452,7 @@ function EnquiryForm({ initial }: { initial: Enquiry }) {
             </div>
           </Panel>
         </div>
-        <aside>
+        <aside aria-label="Follow-up">
           <Panel title="Follow-up">
             <div className="stack">
               <Field label="Status">
@@ -482,20 +497,17 @@ function EnquiryForm({ initial }: { initial: Enquiry }) {
                   }
                 />
               </Field>
-              <button
-                className="button"
-                disabled={busy}
-                onClick={() => void save()}
-              >
-                Save updates
-              </button>
-              <span className="small-text muted">
-                {dirty ? "Unsaved changes" : "Updates saved"}
-              </span>
             </div>
           </Panel>
         </aside>
       </div>
+      <SaveBar
+        dirty={dirty}
+        busy={busy}
+        label="Save updates"
+        savedText="Updates saved"
+        onSave={() => void save()}
+      />
     </>
   );
 }

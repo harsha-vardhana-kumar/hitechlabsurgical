@@ -3,7 +3,8 @@ import Image from "next/image";
 import type { BillingDocument, Workspace } from "../domain/types";
 import { status } from "../domain/selectors";
 import { documentLabels } from "../domain/types";
-import { formatDate, money } from "../domain/dates";
+import { money } from "../domain/dates";
+import { statusText, statusTone } from "../domain/status-tone";
 import { documentContent } from "../services/document-content";
 export function DocumentPreview({
   w,
@@ -14,7 +15,12 @@ export function DocumentPreview({
 }) {
   const c = documentContent(w, d);
   return (
-    <div className="document-preview-wrap">
+    <div
+      className="document-preview-wrap"
+      role="region"
+      aria-label="Full document"
+      tabIndex={0}
+    >
       <article className="document-paper">
         <div className="document-demo">
           DEMO DOCUMENT · NOT FOR ACCOUNTING USE
@@ -22,15 +28,13 @@ export function DocumentPreview({
         <div className="document-top">
           <div>
             <Image
-              src={c.business.logo}
-              width={222}
-              height={55}
-              alt={c.business.name}
+              src={c.logo}
+              width={176}
+              height={43}
+              alt=""
               loading="eager"
             />
-            {c.business.name !== "Hitech Lab & Surgical Solutions" && (
-              <h3>{c.business.name}</h3>
-            )}
+            <p className="document-business">{c.business.name}</p>
             {c.businessLines.map((text, i) => (
               <p key={i}>{text}</p>
             ))}
@@ -38,34 +42,33 @@ export function DocumentPreview({
           <div className="document-title">
             <h2>{documentLabels[d.kind]}</h2>
             <strong>{d.number || "Draft · number assigned on save"}</strong>
-            <p>Date: {formatDate(d.date)}</p>
-            {d.dueDate && (
-              <p>
-                {d.kind === "quotation" ? "Valid until" : "Due date"}:{" "}
-                {formatDate(d.dueDate)}
-              </p>
-            )}
-            <span className="document-status">
-              {status(w, d).replaceAll("-", " ")}
+            {c.dates.map((text) => (
+              <p key={text}>{text}</p>
+            ))}
+            <span className={`document-status ${statusTone(status(w, d))}`}>
+              {statusText(status(w, d))}
             </span>
           </div>
         </div>
         <div className="document-parties">
           <div>
-            <h4>{d.kind.startsWith("purchase") ? "Supplier" : "Bill to"}</h4>
+            <h3>{c.partyHeading}</h3>
             <strong>{c.party?.name || "Select a contact"}</strong>
             <p>{d.billingAddress || c.party?.billingAddress}</p>
             {c.party?.gstin && <p>GSTIN: {c.party.gstin}</p>}
             {c.party?.phone && <p>{c.party.phone}</p>}
           </div>
           <div>
-            <h4>{d.shippingAddress ? "Ship to" : "Document details"}</h4>
-            {d.shippingAddress && <p>{d.shippingAddress}</p>}
-            {d.placeOfSupply && <p>Place of supply: {d.placeOfSupply}</p>}
-            {d.reference && <p>Reference: {d.reference}</p>}
-            {d.paymentTerms && <p>Payment terms: {d.paymentTerms}</p>}
-            {d.salesperson && <p>Salesperson: {d.salesperson}</p>}
-            {d.deliveryReference && <p>Delivery: {d.deliveryReference}</p>}
+            {!!c.details.length && <h3>Document details</h3>}
+            {c.details.map((text) => (
+              <p key={text}>{text}</p>
+            ))}
+            {c.shipTo && (
+              <>
+                <h3>Ship to</h3>
+                <p>{c.shipTo}</p>
+              </>
+            )}
           </div>
         </div>
         <table className="document-items">
@@ -120,13 +123,13 @@ export function DocumentPreview({
           <div>
             {d.notes && (
               <>
-                <h4>Notes</h4>
+                <h3>Notes</h3>
                 <p>{d.notes}</p>
               </>
             )}
             {!!c.bank.length && (
               <>
-                <h4>Payment details</h4>
+                <h3>Payment details</h3>
                 {c.bank.map(([label, value]) => (
                   <p key={label}>
                     {label}: {value}
@@ -149,7 +152,7 @@ export function DocumentPreview({
         </div>
         {d.terms && (
           <div className="document-terms">
-            <h4>Terms & conditions</h4>
+            <h3>Terms & conditions</h3>
             <p>{d.terms}</p>
           </div>
         )}

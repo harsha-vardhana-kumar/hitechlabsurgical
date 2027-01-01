@@ -1,0 +1,118 @@
+/*
+ * Hitech shared design tokens.
+ * Imported by each app's globals.css. Apps keep their own layout and density;
+ * colour, status, shape and motion values come from here.
+ */
+:root {
+  /* Brand */
+  --brand-navy: #0b2b45;
+  --brand-navy-hover: #143d5e;
+  --brand-navy-deep: #08243a;
+  --brand-teal: #087c80;
+  --brand-teal-hover: #066a6e;
+  --brand-teal-strong: #066a6e;
+  --brand-teal-tint: #e7f3f3;
+  --brand-teal-on-navy: #72d9d0;
+
+  /* Text and surfaces */
+  --text-strong: #0b2b45;
+  --text-body: #17384f;
+  --text-muted: #526a79;
+  --text-on-navy: #c4d6e1;
+  --surface: #ffffff;
+  --surface-subtle: #f5f8fa;
+  --surface-tint: #f2f7fa;
+  --border-subtle: #e1e9ee;
+  --border-control: #b9cad5;
+  --border-hover: #8eb8c2;
+
+  /* Status: text / background pairs all meet 4.5:1 */
+  --success: #1f6b43;
+  --success-bg: #e6f4ec;
+  --info: #1d5f9e;
+  --info-bg: #e8f1fa;
+  --warning: #8a5a00;
+  --warning-bg: #fff4dc;
+  --danger: #a8393e;
+  --danger-hover: #8f2d32;
+  --danger-bg: #fdecec;
+  --neutral: #526a79;
+  --neutral-bg: #eef2f5;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Shape */
+  --radius-badge: 4px;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --radius-feature: 12px;
+
+  /* Elevation */
+  --shadow-card-hover: 0 6px 20px rgb(11 43 69 / 0.07);
+  --shadow-menu: 0 10px 32px rgb(11 43 69 / 0.14);
+  --shadow-dialog: 0 24px 64px rgb(11 43 69 / 0.24);
+  --shadow-bar: 0 -6px 20px rgb(11 43 69 / 0.07);
+
+  /* Motion */
+  --motion-fast: 120ms;
+  --motion-card: 150ms;
+  --motion-overlay: 160ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+/* Existing H-and-flask mark beside the approved trade name as live text. */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--brand-lockup-gap, 11px);
+  color: var(--brand-navy);
+  line-height: 1;
+  white-space: nowrap;
+}
+.brand-lockup img {
+  display: block;
+  flex: none;
+  width: var(--brand-lockup-mark, 46px);
+  height: var(--brand-lockup-mark, 46px);
+}
+.brand-lockup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.brand-lockup-name {
+  font-size: var(--brand-lockup-name, 23px);
+  font-weight: 750;
+  letter-spacing: 0.055em;
+}
+.brand-lockup-line {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: var(--brand-lockup-tracking, 0.035em);
+}
+.brand-lockup.is-inverse {
+  color: #fff;
+}
+.brand-lockup.is-inverse .brand-lockup-line {
+  color: var(--text-on-navy);
+}
+
+@keyframes overlay-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes overlay-fade {
+  from {
+    opacity: 0;
+  }
+}

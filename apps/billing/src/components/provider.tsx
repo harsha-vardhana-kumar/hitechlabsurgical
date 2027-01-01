@@ -8,19 +8,33 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import Image from "next/image";
+import { X } from "lucide-react";
 import type { Session, Workspace } from "../domain/types";
 import { BillingService } from "../services/billing";
 import { DemoLocalAdapter } from "../repositories/workspace";
 import { DemoAuthAdapter } from "../domain/permissions";
 import { environment } from "../config/environment";
+import { Brand } from "./brand";
 type Command<T> = (w: Workspace, s: Session) => T;
+export interface ConfirmOptions {
+  /** What the confirming button says. Name the action, not "OK". */
+  label: string;
+  /** The button that leaves everything as it is. */
+  cancelLabel?: string;
+  /** Use for actions that void, cancel, discard or replace something. */
+  danger?: boolean;
+}
 interface Context {
   w: Workspace;
   session: Session;
   busy: boolean;
   run<T>(command: Command<T>, message?: string): Promise<T>;
-  confirm(title: string, detail: string, action: () => Promise<unknown>): void;
+  confirm(
+    title: string,
+    detail: string,
+    action: () => Promise<unknown>,
+    options: ConfirmOptions,
+  ): void;
   notify(message: string): void;
 }
 const WorkspaceContext = createContext<Context | null>(null);
@@ -38,11 +52,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [toast, setToast] = useState("");
-  const [confirmation, setConfirmation] = useState<{
-    title: string;
-    detail: string;
-    action: () => Promise<unknown>;
-  }>();
+  const [confirmation, setConfirmation] = useState<
+      {
+        title: string;
+        detail: string;
+        action: () => Promise<unknown>;
+      } & ConfirmOptions
+    >(),
+    [confirmError, setConfirmError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const load = useCallback(() => {
     const result =
@@ -105,13 +122,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   if (!w || !session)
     return (
       <main className="startup">
-        <Image
-          src="/brand/hitech-logo.svg"
-          width={230}
-          height={57}
-          alt="Hitech Lab & Surgical Solutions"
-          loading="eager"
-        />
+        <Brand />
         <h1>{error ? "Workspace unavailable" : "Opening your workspace…"}</h1>
         <p>{error || "Preparing the demo workspace in this browser."}</p>
         {error && <button onClick={() => void load()}>Retry</button>}
@@ -124,53 +135,86 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         session,
         busy,
         run,
-        confirm: (title, detail, action) =>
-          setConfirmation({ title, detail, action }),
+        confirm: (title, detail, action, options) => {
+          setConfirmError("");
+          setConfirmation({ title, detail, action, ...options });
+        },
         notify: setToast,
       }}
     >
       {children}
       <div className="toast" role="status" aria-live="polite" hidden={!toast}>
-        {toast}
+        <span>{toast}</span>
+        <button
+          className="icon-button"
+          aria-label="Dismiss message"
+          onClick={() => setToast("")}
+        >
+          <X size={16} aria-hidden />
+        </button>
       </div>
       <dialog
         ref={dialog}
         className="confirm-dialog"
         aria-labelledby="confirmation-title"
+        aria-describedby="confirmation-detail"
         onCancel={(e) => {
           e.preventDefault();
           if (!busy) setConfirmation(undefined);
         }}
       >
         <h2 id="confirmation-title">{confirmation?.title}</h2>
-        <p>{confirmation?.detail}</p>
+        <p id="confirmation-detail">{confirmation?.detail}</p>
+        {confirmError && (
+          <div className="error-summary" role="alert">
+            {confirmError}
+          </div>
+        )}
         <div className="actions">
           <button
             className="secondary"
             disabled={busy}
             onClick={() => setConfirmation(undefined)}
           >
-            Go back
+            {confirmation?.cancelLabel || "Go back"}
           </button>
           <button
+            className={confirmation?.danger ? "danger" : ""}
             disabled={busy}
             onClick={async () => {
+              setConfirmError("");
               try {
                 await confirmation?.action();
                 setConfirmation(undefined);
-              } catch {
-                /* Error is surfaced by run. Keep the dialog open for correction. */
+              } catch (e) {
+                // Keep the dialog open and say why, so the person can correct it.
+                setConfirmError(
+                  e instanceof Error
+                    ? e.message
+                    : "Unable to save. Please retry.",
+                );
               }
             }}
           >
-            {busy ? "Saving…" : "Confirm"}
+            {busy ? "Saving…" : confirmation?.label || "Confirm"}
           </button>
         </div>
       </dialog>
     </WorkspaceContext.Provider>
   );
 }
+/** True only while a click the person already confirmed is being replayed. */
+let leaving = false;
+/**
+ * Guards a form with unsaved changes. Closing or reloading the tab uses the
+ * browser's own prompt; following a link inside the app asks in our dialog.
+ */
 export function useUnsaved(dirty: boolean) {
+  const { confirm } = useWorkspace(),
+    ask = useRef(confirm);
+  useEffect(() => {
+    ask.current = confirm;
+  });
   useEffect(() => {
     if (!dirty) return;
     const before = (e: BeforeUnloadEvent) => {
@@ -179,16 +223,38 @@ export function useUnsaved(dirty: boolean) {
     const click = (e: MouseEvent) => {
       const a = (e.target as Element).closest("a");
       if (
+        leaving ||
         !a ||
         a.target === "_blank" ||
         a.hasAttribute("download") ||
-        a.href === location.href
+        a.href === location.href ||
+        // These open the link elsewhere and leave the form in place.
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey
       )
         return;
-      if (!window.confirm("Leave this form? Unsaved changes will be lost.")) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // The phone menu or search would otherwise stay open over the form.
+      a.closest("dialog")?.close();
+      ask.current(
+        "Leave without saving?",
+        "Your changes on this form have not been saved. If you leave now they will be lost.",
+        async () => {
+          // Replay the same click so the link behaves exactly as it normally would.
+          setTimeout(() => {
+            leaving = true;
+            a.click();
+            leaving = false;
+          });
+        },
+        {
+          label: "Discard changes",
+          cancelLabel: "Keep editing",
+          danger: true,
+        },
+      );
     };
     window.addEventListener("beforeunload", before);
     document.addEventListener("click", click, true);

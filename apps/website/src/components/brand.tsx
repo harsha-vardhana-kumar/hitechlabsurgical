@@ -1,10 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { BrandLockup } from '@hitech/ui';
 import { company } from '@/config/company';
 
 export function Brand({ inverse = false }: { inverse?: boolean }) {
-  const logo = inverse ? company.logo.dark : company.logo.light;
   return <Link className="brand" href="/" aria-label={`${company.name} home`}>
-    <Image className="brand-image" src={logo} width={392} height={96} alt={company.name} unoptimized loading="eager" />
+    <BrandLockup name={company.name} inverse={inverse} mark={<Image src={inverse ? company.logo.dark : company.logo.light} width={96} height={96} alt="" unoptimized loading="eager" />} />
   </Link>;
 }

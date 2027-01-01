@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Party, Product } from "../domain/types";
-import { documentPaths } from "../domain/types";
+import { documentLabels, documentPaths } from "../domain/types";
 import { money, formatDate } from "../domain/dates";
+import { categoryLabel, stateLabel } from "../domain/display";
 import {
   stock,
   availableStock,
@@ -20,15 +21,21 @@ import {
   saveProduct,
 } from "../services/commands";
 import { useWorkspace } from "./provider";
-import { RecordForm, options, type FormField } from "./forms";
+import {
+  RecordForm,
+  statusOptions,
+  type FormField,
+  type FormGroup,
+} from "./forms";
 import {
   PageHeader,
   Panel,
   NewLink,
   DataTable,
   Badge,
+  MovementBadge,
   DetailGrid,
-  Empty,
+  Missing,
 } from "./ui";
 const partyFields: FormField<Party>[] = [
   { key: "name", label: "Display name", required: true },
@@ -61,6 +68,42 @@ const partyFields: FormField<Party>[] = [
   },
   { key: "paymentTerms", label: "Payment terms (days)", type: "integer" },
   { key: "notes", label: "Internal notes", type: "textarea" },
+];
+const partyGroups: FormGroup[] = [
+  {
+    title: "Identity",
+    detail: "Who they are and how to reach them.",
+    keys: [
+      "name",
+      "organization",
+      "contactPerson",
+      "type",
+      "phone",
+      "email",
+    ],
+  },
+  {
+    title: "Tax",
+    detail: "Used for GST on their documents.",
+    keys: ["gstin", "stateCode"],
+  },
+  {
+    title: "Address",
+    detail: "Copied to new documents.",
+    keys: [
+      "billingAddress",
+      "shippingAddress",
+      "city",
+      "state",
+      "pincode",
+      "country",
+    ],
+  },
+  {
+    title: "Terms",
+    detail: "Credit, payment period and internal notes.",
+    keys: ["creditLimitPaise", "paymentTerms", "notes"],
+  },
 ];
 export function Parties({
   kind,
@@ -97,6 +140,7 @@ export function Parties({
           <RecordForm
             initial={p || blankParty(kind)}
             fields={partyFields}
+            groups={partyGroups}
             onSave={async (values) => {
               const key = await run((w, s) => saveParty(w, s, values));
               router.push(`${base}/${key}`);
@@ -107,9 +151,10 @@ export function Parties({
     );
   if (id && !p)
     return (
-      <Empty
+      <Missing
         title="Contact not found"
-        action={<Link href={base}>Back to {title.toLowerCase()}</Link>}
+        href={base}
+        back={`Back to ${title.toLowerCase()}`}
       />
     );
   if (p) {
@@ -138,6 +183,7 @@ export function Parties({
                       run((w, s) =>
                         saveParty(w, s, { ...p, active: !p.active }),
                       ),
+                    { label: p.active ? "Archive contact" : "Restore contact" },
                   )
                 }
               >
@@ -160,9 +206,10 @@ export function Parties({
             <Badge>{p.active ? "active" : "archived"}</Badge>
           </Panel>
         </div>
-        <div className="tabs">
+        <div className="tabs" role="group" aria-label="Contact sections">
           {["Summary", "Documents", "Payments", "Activity"].map((t) => (
             <button
+              aria-pressed={tab === t}
               className={tab === t ? "selected" : ""}
               key={t}
               onClick={() => setTab(t)}
@@ -173,18 +220,31 @@ export function Parties({
         </div>
         <Panel>
           {tab === "Summary" ? (
-            <DetailGrid
-              entries={partyFields.map((f) => [
-                f.label,
-                f.key === "creditLimitPaise"
-                  ? money(p.creditLimitPaise)
-                  : String(p[f.key]),
-              ])}
-            />
+            partyGroups.map((g) => (
+              <section className="detail-section" key={g.title}>
+                <h2>{g.title}</h2>
+                <DetailGrid
+                  entries={partyFields
+                    .filter((f) => g.keys.includes(f.key))
+                    .map((f) => [
+                      f.label,
+                      f.key === "creditLimitPaise"
+                        ? money(p.creditLimitPaise)
+                        : f.key === "stateCode"
+                          ? stateLabel(p.stateCode)
+                          : String(p[f.key]),
+                    ])}
+                />
+              </section>
+            ))
           ) : tab === "Documents" ? (
             <DataTable
               rows={docs}
               search={(d) => d.number}
+              empty={{
+                title: "No documents yet",
+                detail: `Documents for this ${kind} are listed here.`,
+              }}
               columns={[
                 {
                   key: "number",
@@ -194,7 +254,7 @@ export function Parties({
                   render: (d) => (
                     <Link href={`${documentPaths[d.kind]}/${d.id}`}>
                       {d.number}
-                      <small>{d.kind}</small>
+                      <small>{documentLabels[d.kind]}</small>
                     </Link>
                   ),
                 },
@@ -207,14 +267,22 @@ export function Parties({
                 {
                   key: "total",
                   title: "Total",
+                  align: "right",
                   value: (d) => totals(d).grandTotal,
                   render: (d) => money(totals(d).grandTotal),
                 },
                 {
                   key: "balance",
                   title: "Balance",
-                  value: (d) => outstanding(w, d),
-                  render: (d) => money(outstanding(w, d)),
+                  align: "right",
+                  value: (d) =>
+                    ["invoice", "purchase-bill"].includes(d.kind)
+                      ? outstanding(w, d)
+                      : 0,
+                  render: (d) =>
+                    ["invoice", "purchase-bill"].includes(d.kind)
+                      ? money(outstanding(w, d))
+                      : "—",
                 },
                 {
                   key: "status",
@@ -228,6 +296,10 @@ export function Parties({
             <DataTable
               rows={payments}
               search={(p) => `${p.reference} ${p.method}`}
+              empty={{
+                title: "No payments yet",
+                detail: `Payments linked to this ${kind} are listed here.`,
+              }}
               columns={[
                 {
                   key: "date",
@@ -238,6 +310,7 @@ export function Parties({
                 {
                   key: "amount",
                   title: "Amount",
+                  align: "right",
                   value: (p) => p.amountPaise,
                   render: (p) => money(p.amountPaise),
                 },
@@ -297,15 +370,23 @@ export function Parties({
           search={(p) =>
             `${p.name} ${p.organization} ${p.phone} ${p.email} ${p.gstin}`
           }
+          filtered={w.parties.some((p) => p.kind === kind)}
+          empty={{
+            title: `No ${title.toLowerCase()} yet`,
+            detail: `Add a ${kind} to use them on documents.`,
+          }}
           toolbar={
             <select
               aria-label="Contact status filter"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              {options(["active", "archived", "all"]).map((o) => (
-                <option key={o.value}>{o.value}</option>
+              {statusOptions(["active", "archived"]).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
               ))}
+              <option value="all">All contacts</option>
             </select>
           }
           columns={[
@@ -390,6 +471,41 @@ const productFields: FormField<Product & { openingMilli: number }>[] = [
   },
   { key: "notes", label: "Notes", type: "textarea" },
 ];
+const productGroups: FormGroup[] = [
+  {
+    title: "Details",
+    detail: "How the product is named and identified.",
+    keys: [
+      "name",
+      "sku",
+      "category",
+      "subcategory",
+      "brand",
+      "manufacturer",
+      "model",
+      "catalogueNumber",
+      "packSize",
+      "barcode",
+      "notes",
+    ],
+  },
+  {
+    title: "Pricing & tax",
+    detail: "Defaults for new document lines.",
+    keys: ["hsn", "purchasePaise", "salePaise", "taxBps"],
+  },
+  {
+    title: "Stock",
+    detail: "Unit, reorder level and batch tracking.",
+    keys: [
+      "unit",
+      "reorderMilli",
+      "batchTracking",
+      "expiryTracking",
+      "openingMilli",
+    ],
+  },
+];
 export function Products({ id, edit }: { id?: string; edit?: boolean }) {
   const { w, run, confirm } = useWorkspace(),
     router = useRouter(),
@@ -419,12 +535,24 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
             fields={productFields
               .filter((f) => !p || f.key !== "openingMilli")
               .map((f) =>
+                f.key === "category" &&
+                p &&
+                categoryLabel(p.category) !== p.category
+                  ? { ...f, hint: `Shown as "${categoryLabel(p.category)}".` }
+                  : f,
+              )
+              .map((f) =>
                 p &&
                 w.movements.some((m) => m.productId === p.id) &&
                 ["unit", "batchTracking"].includes(f.key)
-                  ? { ...f, disabled: true }
+                  ? {
+                      ...f,
+                      disabled: true,
+                      hint: "Fixed once the product has stock history.",
+                    }
                   : f,
               )}
+            groups={productGroups}
             onSave={async (values) => {
               const { openingMilli, ...product } = values;
               const key = await run((w, s) =>
@@ -438,9 +566,10 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
     );
   if (id && !p)
     return (
-      <Empty
+      <Missing
         title="Product not found"
-        action={<Link href="/products">Back to products</Link>}
+        href="/products"
+        back="Back to products"
       />
     );
   if (p)
@@ -449,7 +578,9 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
         <PageHeader
           title={p.name}
           eyebrow={p.sku}
-          description={[p.brand, p.category].filter(Boolean).join(" · ")}
+          description={[p.brand, categoryLabel(p.category)]
+            .filter(Boolean)
+            .join(" · ")}
           actions={
             <>
               <Link
@@ -470,6 +601,7 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
                       run((w, s) =>
                         saveProduct(w, s, { ...p, active: !p.active }),
                       ),
+                    { label: p.active ? "Archive product" : "Restore product" },
                   )
                 }
               >
@@ -499,26 +631,39 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
         </div>
         <Panel
           title="Product details"
-          action={<Link href="/inventory/adjustments/new">Adjust stock →</Link>}
+          action={
+            <Link href={`/inventory/adjustments/new?product=${p.id}`}>
+              Adjust stock
+            </Link>
+          }
         >
-          <DetailGrid
-            entries={productFields
-              .filter((f) => f.key !== "openingMilli")
-              .map((f) => [
-                f.label,
-                ["purchasePaise", "salePaise"].includes(f.key)
-                  ? money(p[f.key as "salePaise"])
-                  : f.key === "taxBps"
-                    ? `${p.taxBps / 100}%`
-                    : f.key === "reorderMilli"
-                      ? `${p.reorderMilli / 1000} ${p.unit}`
-                      : typeof p[f.key as keyof Product] === "boolean"
-                        ? p[f.key as keyof Product]
-                          ? "Yes"
-                          : "No"
-                        : String(p[f.key as keyof Product]),
-              ])}
-          />
+          {productGroups.map((g) => (
+            <section className="detail-section" key={g.title}>
+              <h3>{g.title}</h3>
+              <DetailGrid
+                entries={productFields
+                  .filter(
+                    (f) => f.key !== "openingMilli" && g.keys.includes(f.key),
+                  )
+                  .map((f) => [
+                    f.label,
+                    f.key === "category"
+                      ? categoryLabel(p.category)
+                      : ["purchasePaise", "salePaise"].includes(f.key)
+                        ? money(p[f.key as "salePaise"])
+                        : f.key === "taxBps"
+                          ? `${p.taxBps / 100}%`
+                          : f.key === "reorderMilli"
+                            ? `${p.reorderMilli / 1000} ${p.unit}`
+                            : typeof p[f.key as keyof Product] === "boolean"
+                              ? p[f.key as keyof Product]
+                                ? "Yes"
+                                : "No"
+                              : String(p[f.key as keyof Product]),
+                  ])}
+              />
+            </section>
+          ))}
         </Panel>
         <Panel title="Stock history">
           <MovementTable productId={p.id} />
@@ -538,16 +683,26 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
           rows={w.products.filter(
             (p) => filter === "all" || p.active === (filter === "active"),
           )}
-          search={(p) => `${p.name} ${p.sku} ${p.category} ${p.brand}`}
+          search={(p) =>
+            `${p.name} ${p.sku} ${p.category} ${categoryLabel(p.category)} ${p.brand}`
+          }
+          filtered={!!w.products.length}
+          empty={{
+            title: "No products yet",
+            detail: "Add a product to use it on documents and track its stock.",
+          }}
           toolbar={
             <select
               aria-label="Product status filter"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              {["active", "archived", "all"].map((v) => (
-                <option key={v}>{v}</option>
+              {statusOptions(["active", "archived"]).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
               ))}
+              <option value="all">All products</option>
             </select>
           }
           columns={[
@@ -566,8 +721,8 @@ export function Products({ id, edit }: { id?: string; edit?: boolean }) {
             {
               key: "category",
               title: "Category",
-              value: (p) => p.category,
-              render: (p) => p.category || "—",
+              value: (p) => categoryLabel(p.category),
+              render: (p) => categoryLabel(p.category) || "—",
             },
             {
               key: "rate",
@@ -626,6 +781,19 @@ export function MovementTable({
       search={(m) =>
         `${w.products.find((p) => p.id === m.productId)?.name} ${m.reason} ${m.type}`
       }
+      empty={
+        type
+          ? {
+              title: "No adjustments yet",
+              detail:
+                "Use Adjust stock to correct a count. Each adjustment keeps its reason.",
+            }
+          : {
+              title: "No stock movements yet",
+              detail:
+                "Opening stock, sales, receipts and adjustments are listed here.",
+            }
+      }
       columns={[
         {
           key: "date",
@@ -649,7 +817,7 @@ export function MovementTable({
           key: "type",
           title: "Movement",
           value: (m) => m.type,
-          render: (m) => <Badge>{m.type}</Badge>,
+          render: (m) => <MovementBadge type={m.type} />,
         },
         {
           key: "qty",
@@ -657,9 +825,10 @@ export function MovementTable({
           align: "right",
           value: (m) => m.quantityMilli,
           render: (m) => (
-            <span className={m.quantityMilli < 0 ? "error-text" : "positive"}>
-              {m.quantityMilli > 0 ? "+" : ""}
-              {m.quantityMilli / 1000}
+            <span className={m.quantityMilli < 0 ? "negative" : "positive"}>
+              {m.quantityMilli > 0 ? "+" : "−"}
+              {Math.abs(m.quantityMilli) / 1000}{" "}
+              {w.products.find((p) => p.id === m.productId)?.unit}
             </span>
           ),
         },

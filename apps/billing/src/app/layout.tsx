@@ -2,11 +2,11 @@ import { demoWorkspaceEnabled } from "@hitech/config/workspace-mode";
 import type { Metadata } from "next";
 import { WorkspaceProvider } from "../components/provider";
 import { Shell } from "../components/shell";
+import { appName } from "../domain/display";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Hitech Business Workspace · Demo",
-  description:
-    "Hitech Lab & Surgical Solutions billing and operations demo workspace.",
+  title: `Billing workspace · ${appName}`,
+  description: `${appName} billing and operations demo workspace.`,
   robots: { index: false, follow: false },
   icons: { icon: "/brand/favicon.svg", apple: "/brand/apple-touch-icon.png" },
 };

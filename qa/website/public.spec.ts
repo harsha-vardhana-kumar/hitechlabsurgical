@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { products } from "../../apps/website/src/data/products";
 
 for (const width of [320, 375, 430, 768, 1440]) {
   test(`catalogue, site navigation and public assets at ${width}px`, async ({
@@ -38,6 +39,10 @@ for (const width of [320, 375, 430, 768, 1440]) {
         "content",
         /\S/,
       );
+      await expect(
+        page.locator('meta[property="og:site_name"]'),
+      ).toHaveAttribute("content", "HITECH LIFE SCIENCE & SURGICALS");
+      await expect(page).toHaveTitle(/HITECH LIFE SCIENCE & SURGICALS/);
       const result = await page.evaluate(async () => {
         await document.fonts.ready;
         for (const image of document.images) image.loading = "eager";
@@ -99,7 +104,7 @@ test("public quote stays an unsent draft and can be downloaded", async ({
 }) => {
   await page.goto("/contact?product=Hemometer");
   const form = page.locator("form");
-  await form.getByRole("button", { name: "Request a Quote" }).click();
+  await form.getByRole("button", { name: "Prepare Enquiry Draft" }).click();
   await expect(form.locator('input[name="fullName"]')).toHaveAttribute(
     "aria-invalid",
     "true",
@@ -114,7 +119,7 @@ test("public quote stays an unsent draft and can be downloaded", async ({
   };
   for (const [name, value] of Object.entries(fields))
     await form.locator(`input[name="${name}"]`).fill(value);
-  await form.getByRole("button", { name: "Request a Quote" }).click();
+  await form.getByRole("button", { name: "Prepare Enquiry Draft" }).click();
   await expect(
     form
       .getByText(
@@ -135,4 +140,93 @@ test("public quote stays an unsent draft and can be downloaded", async ({
   for (const route of links)
     expect((await page.request.get(route)).status(), route).toBe(200);
   expect((await page.request.get("/missing-release-route")).status()).toBe(404);
+});
+
+test("catalogue groups every category, and links keep search and category state", async ({
+  page,
+}) => {
+  await page.goto("/products");
+  const results = page.getByRole("region", {
+    name: "Product catalogue results",
+  });
+  await expect(results.getByRole("heading", { level: 2 })).toHaveCount(10);
+  await expect(results.getByRole("heading", { level: 3 })).toHaveCount(55);
+  await page.goto("/products?category=hematology&q=erba+h360");
+  await expect(page.getByLabel("Search products")).toHaveValue("erba h360");
+  await expect(
+    results.getByRole("heading", { level: 2, name: "Hematology Products" }),
+  ).toBeVisible();
+  await expect(results.getByRole("heading", { level: 3 })).toHaveCount(3);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(results.getByRole("heading", { level: 3 })).toHaveCount(55);
+  await page.getByLabel("Search products").fill("no such product");
+  await expect(
+    results.getByRole("heading", { name: "No matching products" }),
+  ).toBeVisible();
+});
+
+test("phone product pages lead with the quotation button and keep it within reach", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/products/erba-h360-diluent");
+  const main = page.getByRole("main");
+  const quote = main.getByRole("link", { name: "Request a Quote", exact: true });
+  const sticky = main.getByRole("link", {
+    name: "Request a Quote for Erba H360 Diluent",
+  });
+  await expect(quote).toBeInViewport();
+  await expect(sticky).toBeHidden();
+  const quoteBox = (await quote.boundingBox())!;
+  const mediaBox = (await page.locator(".product-media").boundingBox())!;
+  expect(quoteBox.y + quoteBox.height).toBeLessThan(mediaBox.y);
+  await page.locator(".product-specs").scrollIntoViewIfNeeded();
+  await page.mouse.wheel(0, 300);
+  await expect(sticky).toBeInViewport();
+  await page.locator(".footer-bottom").scrollIntoViewIfNeeded();
+  await expect(sticky).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/products/erba-h360-diluent");
+  await page.locator(".assistance-box").scrollIntoViewIfNeeded();
+  await expect(sticky).toBeHidden();
+});
+
+test("the enquiry form comes first on phones and points to the first missing detail", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/contact?product=Glucose");
+  const form = page.locator("form");
+  const formBox = (await form.boundingBox())!;
+  const asideBox = (await page.locator(".contact-aside").boundingBox())!;
+  expect(formBox.y).toBeLessThan(asideBox.y);
+  const names = await form
+    .locator("input")
+    .evaluateAll((inputs) =>
+      inputs.map((input) => (input as HTMLInputElement).name),
+    );
+  expect(names.indexOf("product")).toBeLessThan(names.indexOf("quantity"));
+  await form.locator('input[name="fullName"]').fill("Sample buyer");
+  await form.getByRole("button", { name: "Prepare Enquiry Draft" }).click();
+  await expect(form.locator('input[name="organisation"]')).toBeFocused();
+  await expect(form.getByRole("alert")).toContainText("Organisation name");
+});
+
+test("internal review notes are absent from every product response", async ({
+  page,
+}) => {
+  const notes = products.flatMap((product) =>
+    product.reviewNotes ? [product.reviewNotes.slice(0, 40)] : [],
+  );
+  expect(notes.length).toBeGreaterThan(0);
+  for (const route of [
+    "/",
+    "/products",
+    ...products.map((product) => `/products/${product.slug}`),
+  ]) {
+    const body = await (await page.request.get(route)).text();
+    expect(body, route).not.toMatch(/needsReview|reviewNotes/);
+    for (const note of notes) expect(body.includes(note), route).toBe(false);
+  }
 });

@@ -19,9 +19,19 @@ import type {
 import type { WorkspaceRepository } from "../repositories/contracts";
 import { DemoLocalAdapter } from "../repositories/demo-local";
 import { can } from "../domain/permissions";
+import { X } from "lucide-react";
 import { Modal } from "./ui";
 import { useUnsavedNavigation } from "./unsaved-navigation";
-type Confirm = { title: string; message: string; label?: string };
+type Confirm = {
+  title: string;
+  message: string;
+  /** Names what will happen, e.g. "Archive product". */
+  confirmLabel: string;
+  /** Names what stays as it is, e.g. "Keep product". */
+  cancelLabel: string;
+  /** Use "danger" when records are removed or edits are lost. */
+  tone?: "default" | "danger";
+};
 interface Context {
   workspace: AdminWorkspace;
   session: Session;
@@ -143,8 +153,11 @@ export function Provider({ children }: { children: ReactNode }) {
     if (dirty) {
       void confirm({
         title: "Switch demo role?",
-        message: "Save or discard your edits before switching roles.",
-        label: "Discard & switch",
+        message:
+          "Your unsaved edits will be discarded. Saved records will remain available.",
+        confirmLabel: "Discard and switch",
+        cancelLabel: "Keep editing",
+        tone: "danger",
       }).then((ok) => {
         if (ok) {
           setDirty(false);
@@ -177,12 +190,14 @@ export function Provider({ children }: { children: ReactNode }) {
       {children}
       {notice && (
         <div className="toast" role="status">
-          {notice}
+          <span>{notice}</span>
           <button
+            type="button"
+            className="icon-button"
             aria-label="Dismiss notification"
             onClick={() => setNotice("")}
           >
-            ×
+            <X size={18} />
           </button>
         </div>
       )}
@@ -195,10 +210,13 @@ export function Provider({ children }: { children: ReactNode }) {
               onClick={() => answer(false)}
               autoFocus
             >
-              Keep editing
+              {question.cancelLabel}
             </button>
-            <button className="button" onClick={() => answer(true)}>
-              {question.label || "Confirm"}
+            <button
+              className={`button ${question.tone === "danger" ? "danger" : ""}`}
+              onClick={() => answer(true)}
+            >
+              {question.confirmLabel}
             </button>
           </div>
         </Modal>

@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUp, ArrowDown, Plus, X, Save, Star } from "lucide-react";
+import { ArrowUp, ArrowDown, ArrowRight, Plus, X, Star } from "lucide-react";
 import { useWorkspace, useDraft } from "./provider";
 import { PageHeader, Panel, Status, ErrorSummary, Empty } from "./ui";
 import { MediaImage } from "./media-image";
+import { SaveBar } from "./save-bar";
 import { Access } from "./access";
 export default function Featured() {
   return (
@@ -18,6 +19,9 @@ function FeaturedEditor() {
   const { value: s, setValue, clean, dirty } = useDraft(w.settings);
   const [error, setError] = useState("");
   const ids = s.site.homepageFeaturedIds;
+  const available = w.products.filter(
+    (p) => p.featured && p.status !== "Archived" && !ids.includes(p.id),
+  );
   const reorder = (index: number, delta: number) => {
     const next = [...ids];
     [next[index], next[index + delta]] = [next[index + delta], next[index]];
@@ -44,14 +48,9 @@ function FeaturedEditor() {
         title="Featured products"
         description="Curate and order the homepage selection without changing your product catalogue order."
         actions={
-          <button
-            className="button"
-            disabled={busy}
-            onClick={() => void save()}
-          >
-            <Save size={16} />
-            Save selection
-          </button>
+          <Link href="/publishing" className="button secondary">
+            Publishing status <ArrowRight size={16} />
+          </Link>
         }
       />
       <ErrorSummary message={error} />
@@ -80,7 +79,7 @@ function FeaturedEditor() {
                 return (
                   <div key={id}>
                     <span className="order-number">
-                      {String(i + 1).padStart(2, "0")}
+                      {i + 1}
                     </span>
                     <span className="product-thumb">
                       <MediaImage id={p.imageId} />
@@ -102,7 +101,7 @@ function FeaturedEditor() {
                         aria-label={`Move ${p.name} up`}
                         onClick={() => reorder(i, -1)}
                       >
-                        <ArrowUp size={14} />
+                        <ArrowUp size={16} />
                       </button>
                       <button
                         className="icon-button"
@@ -110,7 +109,7 @@ function FeaturedEditor() {
                         aria-label={`Move ${p.name} down`}
                         onClick={() => reorder(i, 1)}
                       >
-                        <ArrowDown size={14} />
+                        <ArrowDown size={16} />
                       </button>
                       <button
                         className="icon-button"
@@ -125,7 +124,7 @@ function FeaturedEditor() {
                           })
                         }
                       >
-                        <X size={14} />
+                        <X size={16} />
                       </button>
                     </div>
                   </div>
@@ -135,27 +134,33 @@ function FeaturedEditor() {
           ) : (
             <Empty
               title="Curate your homepage"
-              description="Choose featured products from the list to set the homepage selection."
+              description="Add products from the available list. They appear on the homepage in the order shown here."
+              icon={<Star size={20} />}
             />
           )}
         </Panel>
-        <Panel title="Available featured products">
+        <Panel
+          title="Available featured products"
+          action={<span className="count-pill">{available.length}</span>}
+        >
+          {!available.length && (
+            <p className="muted small-text">
+              Every featured product is already on the homepage.
+            </p>
+          )}
           <div className="record-list">
-            {w.products
-              .filter(
-                (p) =>
-                  p.featured && p.status !== "Archived" && !ids.includes(p.id),
-              )
-              .map((p) => (
+            {available.map((p) => (
                 <div key={p.id}>
-                  <Star size={16} />
-                  <div>
+                  <span className="product-thumb">
+                    <MediaImage id={p.imageId} />
+                  </span>
+                  <div className="featured-option">
                     <strong>{p.name}</strong>
                     <Status value={p.status} />
                   </div>
                   <button
                     aria-label={`Feature ${p.name} on homepage`}
-                    className="icon-button"
+                    className="icon-button outlined"
                     onClick={() =>
                       setValue({
                         ...s,
@@ -166,7 +171,7 @@ function FeaturedEditor() {
                       })
                     }
                   >
-                    <Plus size={17} />
+                    <Plus size={18} />
                   </button>
                 </div>
               ))}
@@ -177,12 +182,13 @@ function FeaturedEditor() {
           </p>
         </Panel>
       </div>
-      <div className="form-bottom">
-        <span>{dirty ? "Unsaved changes" : "Selection saved as draft"}</span>
-        <Link href="/publishing" className="text-link">
-          Review publishing status →
-        </Link>
-      </div>
+      <SaveBar
+        dirty={dirty}
+        busy={busy}
+        label="Save selection"
+        savedText="Selection saved as draft"
+        onSave={() => void save()}
+      />
     </>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import type { Permission } from "@hitech/types/admin";
-import { ShieldCheck } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { useWorkspace } from "./provider";
 export function Access({
   permission,
@@ -14,10 +14,12 @@ export function Access({
     children
   ) : (
     <div className="empty">
-      <ShieldCheck size={32} />
+      <LockKeyhole size={20} />
       <h1>Permission required</h1>
-      <p>Your {session.role} demo role cannot access this section.</p>
-      <p>Use the user menu to explore another demo role.</p>
+      <p>
+        Your {session.role} demo role cannot open this section. Use the user
+        menu to explore another demo role.
+      </p>
     </div>
   );
 }

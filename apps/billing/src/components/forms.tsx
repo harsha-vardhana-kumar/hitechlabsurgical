@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { parseFixed, inputMoney, inputQuantity, inputPercent } from "../domain/money";
 import { ValidationError } from "../domain/validation";
+import { statusLabel } from "../domain/status-tone";
 import { useUnsaved, useWorkspace } from "./provider";
 import { ErrorSummary, Field } from "./ui";
 export interface FormField<T> {
@@ -24,6 +25,11 @@ export interface FormField<T> {
   full?: boolean;
   disabled?: boolean;
 }
+export interface FormGroup {
+  title: string;
+  detail?: string;
+  keys: string[];
+}
 function asString(value: unknown, type?: FormField<object>["type"]) {
   if (type === "money") return inputMoney(Number(value));
   if (type === "percent") return inputPercent(Number(value));
@@ -33,11 +39,14 @@ function asString(value: unknown, type?: FormField<object>["type"]) {
 export function RecordForm<T extends object>({
   initial,
   fields,
+  groups,
   onSave,
   submitLabel = "Save changes",
 }: {
   initial: T;
   fields: FormField<T>[];
+  /** Splits a long form into titled sections. Order within a section follows `fields`. */
+  groups?: FormGroup[];
   onSave(values: T): Promise<unknown>;
   submitLabel?: string;
 }) {
@@ -51,6 +60,76 @@ export function RecordForm<T extends object>({
     [error, setError] = useState("");
   const { busy } = useWorkspace();
   useUnsaved(dirty);
+  const sections = groups
+    ? groups
+        .map((g) => ({ ...g, fields: fields.filter((f) => g.keys.includes(f.key)) }))
+        .filter((g) => g.fields.length)
+    : [{ title: "", detail: "", fields }];
+  const control = (f: FormField<T>) => {
+    const props = {
+      name: f.key,
+      disabled: busy || f.disabled,
+      required: f.required,
+      "aria-invalid": !!errors[f.key],
+      value: values[f.key] || "",
+      onChange: (
+        e: React.ChangeEvent<
+          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >,
+      ) => {
+        setValues((v) => ({
+          ...v,
+          [f.key]:
+            e.target.type === "checkbox"
+              ? String((e.target as HTMLInputElement).checked)
+              : e.target.value,
+        }));
+        setDirty(true);
+      },
+    };
+    const numeric = ["money", "quantity", "percent", "integer"].includes(
+      f.type || "",
+    );
+    return (
+      <div
+        key={f.key}
+        className={f.full || f.type === "textarea" ? "full-width" : ""}
+      >
+        <Field
+          label={f.label}
+          hint={f.hint}
+          error={errors[f.key]}
+          inline={f.type === "checkbox"}
+        >
+          {f.type === "textarea" ? (
+            <textarea {...props} rows={3} />
+          ) : f.type === "select" ? (
+            <select {...props}>
+              <option value="">Select…</option>
+              {f.options?.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ) : f.type === "checkbox" ? (
+            <input
+              {...props}
+              type="checkbox"
+              checked={values[f.key] === "true"}
+            />
+          ) : (
+            <input
+              {...props}
+              type={["date", "email"].includes(f.type || "") ? f.type : "text"}
+              inputMode={numeric ? "decimal" : undefined}
+              className={numeric ? "number-input" : undefined}
+            />
+          )}
+        </Field>
+      </div>
+    );
+  };
   return (
     <form
       className="record-form"
@@ -98,76 +177,25 @@ export function RecordForm<T extends object>({
         }
       }}
     >
-      <ErrorSummary message={error} />
-      <div className="form-grid">
-        {fields.map((f) => {
-          const props = {
-            name: f.key,
-            disabled: busy || f.disabled,
-            required: f.required,
-            "aria-invalid": !!errors[f.key],
-            value: values[f.key] || "",
-            onChange: (
-              e: React.ChangeEvent<
-                HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-              >,
-            ) => {
-              setValues((v) => ({
-                ...v,
-                [f.key]:
-                  e.target.type === "checkbox"
-                    ? String((e.target as HTMLInputElement).checked)
-                    : e.target.value,
-              }));
-              setDirty(true);
-            },
-          };
-          return (
-            <div
-              key={f.key}
-              className={f.full || f.type === "textarea" ? "full-width" : ""}
-            >
-              <Field label={f.label} hint={f.hint} error={errors[f.key]}>
-                {f.type === "textarea" ? (
-                  <textarea {...props} rows={3} />
-                ) : f.type === "select" ? (
-                  <select {...props}>
-                    <option value="">Select…</option>
-                    {f.options?.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : f.type === "checkbox" ? (
-                  <input
-                    {...props}
-                    type="checkbox"
-                    checked={values[f.key] === "true"}
-                  />
-                ) : (
-                  <input
-                    {...props}
-                    type={
-                      ["date", "email"].includes(f.type || "") ? f.type : "text"
-                    }
-                    inputMode={
-                      ["money", "quantity", "percent", "integer"].includes(
-                        f.type || "",
-                      )
-                        ? "decimal"
-                        : undefined
-                    }
-                  />
-                )}
-              </Field>
+      <ErrorSummary message={error} reveal />
+      {sections.map((g) =>
+        g.title ? (
+          <section className="form-section" key={g.title}>
+            <div className="form-section-head">
+              <h2>{g.title}</h2>
+              {g.detail && <p>{g.detail}</p>}
             </div>
-          );
-        })}
-      </div>
+            <div className="form-grid">{g.fields.map(control)}</div>
+          </section>
+        ) : (
+          <div className="form-grid" key="all">
+            {g.fields.map(control)}
+          </div>
+        ),
+      )}
       <div className="form-actions">
         <span className="muted">
-          {dirty ? "Unsaved changes" : "All changes saved"}
+          {dirty ? "Unsaved changes" : "No unsaved changes"}
         </span>
         <button disabled={busy} type="submit">
           {busy ? "Saving…" : submitLabel}
@@ -178,3 +206,5 @@ export function RecordForm<T extends object>({
 }
 export const options = (values: string[]) =>
   values.map((value) => ({ value, label: value }));
+export const statusOptions = (values: string[]) =>
+  values.map((value) => ({ value, label: statusLabel(value) }));

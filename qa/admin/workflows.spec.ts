@@ -79,9 +79,20 @@ test("catalogue release, enquiry history and centralized settings through the pr
   await page
     .getByLabel(/^Full description/)
     .fill("This is a fictional example with no clinical claims.");
-  await page
-    .getByLabel("Primary product image")
-    .selectOption({ label: "sample-qa-photo.webp" });
+  await click(page, "Choose image for Primary product image");
+  const picker = page.getByRole("dialog", {
+    name: "Choose: Primary product image",
+  });
+  await picker.getByRole("radio", { name: "sample-qa-photo.webp" }).check();
+  await picker.getByRole("button", { name: "Use this image" }).click();
+  await expect(picker).not.toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Primary product image" }),
+  ).toContainText("sample-qa-photo.webp");
+  // The refused publish above listed missing metadata, so its section is already open.
+  await expect(
+    page.getByRole("button", { name: "Search & social metadata" }),
+  ).toHaveAttribute("aria-expanded", "true");
   await page
     .getByLabel(/^Meta title/)
     .fill("QA sample catalogue product | Hitech");
@@ -210,7 +221,7 @@ test("catalogue release, enquiry history and centralized settings through the pr
   await click(page, "Archive product");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Keep editing" })
+    .getByRole("button", { name: "Keep product" })
     .click();
   await expect(page.locator(".editor-status").first()).toContainText(
     "Published",
@@ -289,13 +300,30 @@ test("role switching restricts route and search access; Owner can manage demo us
   page,
 }) => {
   await page.goto("/");
+  await expect(
+    page.getByRole("link", { name: /Product images/ }),
+  ).toBeVisible();
+  // Visit a protected screen first, so history can return to it as another role.
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Products", level: 1 }),
+  ).toBeVisible();
   await page.getByRole("button", { name: /Open user menu/ }).click();
   await page.getByRole("button", { name: /Demo Viewer Viewer/ }).click();
   await expect(
+    page.getByRole("heading", { name: "Your website, in focus." }),
+  ).toBeVisible();
+  await expect(
     page.getByRole("link", { name: "Products", exact: true }),
   ).toHaveCount(0);
+  // The dashboard offers a Viewer no link into the workspace's protected screens.
+  await expect(page.locator("main").getByRole("link")).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toHaveText("OverviewDashboard");
   // Client navigation preserves the selected demo session. Reload intentionally starts as Demo Admin.
-  await page.getByRole("link", { name: /Product images needed/ }).click();
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/products$/);
   await expect(
     page.getByRole("heading", { name: "Permission required" }),
   ).toBeVisible();

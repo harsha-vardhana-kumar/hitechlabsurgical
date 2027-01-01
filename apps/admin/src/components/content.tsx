@@ -2,12 +2,16 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  Save,
   Eye,
   CloudUpload,
   ArrowLeft,
+  ArrowRight,
+  House,
+  Building2,
+  Microscope,
+  MessageSquare,
+  PanelBottom,
   FileText,
-  ArrowUpRight,
 } from "lucide-react";
 import type { ContentPage } from "@hitech/types/admin";
 import { safeUrl } from "@hitech/validation";
@@ -20,9 +24,19 @@ import {
   ErrorSummary,
   Modal,
   Empty,
+  FoldPanel,
 } from "./ui";
-import { SeoFields } from "./seo-fields";
+import { SaveBar } from "./save-bar";
+import { SeoFields, SeoSummary, isSeoError } from "./seo-fields";
 import { Access } from "./access";
+import { lastEdited } from "../lib/display";
+const pageIcons = {
+  home: House,
+  about: Building2,
+  industries: Microscope,
+  contact: MessageSquare,
+  footer: PanelBottom,
+};
 export default function Content({ id }: { id?: string }) {
   return (
     <Access permission="content.manage">
@@ -37,7 +51,15 @@ function ContentView({ id }: { id?: string }) {
     return p ? (
       <ContentEditor key={p.id} initial={p} />
     ) : (
-      <Empty title="Page not found" />
+      <Empty
+        page
+        title="Page not found"
+        description="This page is not part of the website content."
+      >
+        <Link className="button secondary" href="/content">
+          Return to pages
+        </Link>
+      </Empty>
     );
   }
   return (
@@ -47,30 +69,30 @@ function ContentView({ id }: { id?: string }) {
         description="Focused, structured fields for the most important parts of your website."
       />
       <div className="content-grid">
-        {w.pages.map((p) => (
-          <Link key={p.id} href={`/content/${p.id}`} className="content-card">
-            <div className="content-card-top">
+        {w.pages.map((p) => {
+          const Icon = pageIcons[p.id as keyof typeof pageIcons] ?? FileText;
+          const current = p.revision === p.publishedRevision;
+          return (
+            <Link key={p.id} href={`/content/${p.id}`} className="content-card">
               <span className="soft-icon">
-                <FileText size={21} />
+                <Icon size={20} />
               </span>
-              <ArrowUpRight size={19} />
-            </div>
-            <h2>{p.title}</h2>
-            <p>{p.path === "footer" ? "Shared website footer" : p.path}</p>
-            <div>
-              <Status
-                value={
-                  p.revision === p.publishedRevision ? "Published" : "Draft"
-                }
-              />
-              <span>
-                {p.published
-                  ? "Published snapshot retained"
-                  : "Not published in demo"}
-              </span>
-            </div>
-          </Link>
-        ))}
+              <div>
+                <div className="content-card-title">
+                  <h2>{p.title}</h2>
+                  <Status value={current ? "Published" : "Draft"} />
+                </div>
+                <p className="content-card-heading">{p.heading}</p>
+                <p className="content-card-meta">
+                  {p.path === "footer" ? "Shared on every page" : p.path} ·{" "}
+                  {lastEdited(p)}
+                  {!current && p.published && " · Published version retained"}
+                </p>
+              </div>
+              <ArrowRight size={18} />
+            </Link>
+          );
+        })}
       </div>
       <p className="page-note">
         Content editing changes text fields only. It does not rebuild the
@@ -84,18 +106,27 @@ function ContentEditor({ initial }: { initial: ContentPage }) {
   const { value: p, setValue, dirty, clean } = useDraft(initial);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
+  const [seoOpen, setSeoOpen] = useState(false);
+  const saved = w.pages.find((x) => x.id === p.id);
+  const fail = (e: unknown, fallback: string) => {
+    const message = e instanceof Error ? e.message : fallback;
+    if (isSeoError(message)) setSeoOpen(true);
+    setError(message);
+  };
   const set = <K extends keyof ContentPage>(key: K, value: ContentPage[K]) =>
     setValue({ ...p, [key]: value });
   const save = async () => {
+    setError("");
     try {
       await run({ type: "page.save", page: p, expectedRevision: p.revision });
       clean({ ...p, revision: p.revision + 1 });
       notify("Content draft saved. Live website unchanged.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed.");
+      fail(e, "Save failed.");
     }
   };
   const publish = async () => {
+    setError("");
     try {
       await run({
         type: "page.publish",
@@ -104,46 +135,27 @@ function ContentEditor({ initial }: { initial: ContentPage }) {
       });
       notify("Content published to the demo snapshot.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Publish failed.");
+      fail(e, "Publish failed.");
     }
   };
   return (
     <>
       <Link className="back-link" href="/content">
-        <ArrowLeft size={15} />
+        <ArrowLeft size={16} />
         All content
       </Link>
       <PageHeader
         title={p.title}
         description="Structured, plain-text content. Your website design stays intact."
         actions={
-          <>
-            <button
-              className="button secondary"
-              onClick={() => setPreview(true)}
-            >
-              <Eye size={16} />
-              Preview
-            </button>
-            <button
-              className="button secondary"
-              disabled={busy}
-              onClick={() => void save()}
-            >
-              <Save size={16} />
-              Save draft
-            </button>
-            {allowed("products.publish") && (
-              <button
-                className="button"
-                disabled={busy || dirty}
-                onClick={() => void publish()}
-              >
-                <CloudUpload size={16} />
-                Publish
-              </button>
-            )}
-          </>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setPreview(true)}
+          >
+            <Eye size={16} />
+            Preview
+          </button>
         }
       />
       <ErrorSummary message={error} />
@@ -204,30 +216,49 @@ function ContentEditor({ initial }: { initial: ContentPage }) {
           </Panel>
           {p.id === "home" && (
             <Panel title="Homepage selections">
-              <Field
-                label="Featured categories"
-                hint="Hold Ctrl/Command to select multiple categories."
-              >
-                <select
-                  multiple
-                  value={p.featuredCategoryIds}
-                  onChange={(e) =>
-                    set(
-                      "featuredCategoryIds",
-                      Array.from(e.target.selectedOptions).map((o) => o.value),
-                    )
-                  }
-                >
-                  {w.categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Link href="/featured" className="text-link">
-                Manage featured products →
-              </Link>
+              <fieldset className="choice-list">
+                <legend>
+                  Featured categories
+                  <small>{p.featuredCategoryIds.length} selected</small>
+                </legend>
+                <div>
+                  {w.categories.map((c) => {
+                    const checked = p.featuredCategoryIds.includes(c.id);
+                    return (
+                      <label className="check" key={c.id}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            set(
+                              "featuredCategoryIds",
+                              // Stored in category-list order, as before.
+                              w.categories
+                                .filter((x) =>
+                                  x.id === c.id
+                                    ? !checked
+                                    : p.featuredCategoryIds.includes(x.id),
+                                )
+                                .map((x) => x.id),
+                            )
+                          }
+                        />
+                        {c.name}
+                        {!c.published?.active && <small>Not published</small>}
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {allowed("settings.manage") && (
+                <p className="panel-note">
+                  Homepage products are chosen separately.{" "}
+                  <Link href="/featured" className="text-link">
+                    Manage featured products <ArrowRight size={16} />
+                  </Link>
+                </p>
+              )}
+              <p className="section-label">Procurement call to action</p>
               <div className="form-grid">
                 <Field label="Procurement CTA heading" wide>
                   <input
@@ -246,29 +277,50 @@ function ContentEditor({ initial }: { initial: ContentPage }) {
               </div>
             </Panel>
           )}
-          <Panel title="Page SEO">
-            <SeoFields value={p.seo} onChange={(s) => set("seo", s)} />
-          </Panel>
+          <FoldPanel
+            title="Search & social metadata"
+            summary={<SeoSummary value={p.seo} />}
+            open={seoOpen}
+            onToggle={setSeoOpen}
+          >
+            <SeoFields
+              value={p.seo}
+              onChange={(s) => set("seo", s)}
+              path={p.path === "footer" ? "/" : p.path}
+            />
+          </FoldPanel>
         </div>
-        <aside>
+        <aside aria-label="Publishing status">
           <Panel title="Publishing">
             <p className="small-text muted">
               This is an independent admin preview. Publishing updates the local
               demo snapshot, not the live site.
             </p>
             <div className="editor-status">
-              <Status
-                value={
-                  w.pages.find((x) => x.id === p.id)?.published
-                    ? "Published"
-                    : "Draft"
-                }
-              />
-              {dirty && <span>Unsaved changes</span>}
+              <Status value={saved?.published ? "Published" : "Draft"} />
+              {saved && <span>{lastEdited(saved)}</span>}
             </div>
           </Panel>
         </aside>
       </div>
+      <SaveBar
+        dirty={dirty}
+        busy={busy}
+        label="Save draft"
+        onSave={() => void save()}
+      >
+        {allowed("products.publish") && (
+          <button
+            type="button"
+            className={`button ${dirty ? "secondary" : ""}`}
+            disabled={busy || dirty}
+            onClick={() => void publish()}
+          >
+            <CloudUpload size={16} />
+            Publish
+          </button>
+        )}
+      </SaveBar>
       {preview && (
         <Modal
           title={`${p.title} preview`}
@@ -283,15 +335,18 @@ function ContentEditor({ initial }: { initial: ContentPage }) {
             <h2>{p.heading}</h2>
             <p>{p.description}</p>
             {p.ctaLabel && (
-              <button disabled className="button">
-                {p.ctaLabel}
-              </button>
+              <span className="button preview-cta">
+                {p.ctaLabel} <ArrowRight size={16} />
+              </span>
             )}
-            <small>{safeUrl(p.ctaLink, true) ? p.ctaLink : ""}</small>
-            <div className="preserve-lines">{p.body}</div>
+            {p.ctaLabel && safeUrl(p.ctaLink, true) && (
+              <small>Links to {p.ctaLink}</small>
+            )}
+            {p.body && <div className="preserve-lines">{p.body}</div>}
             {p.id === "home" && (
               <>
                 <h3>Featured categories</h3>
+                {!p.featuredCategoryIds.length && <p>None selected.</p>}
                 <div className="preview-tags">
                   {p.featuredCategoryIds.map((id) => (
                     <span key={id}>

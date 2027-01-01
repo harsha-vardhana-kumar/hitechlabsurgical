@@ -65,7 +65,11 @@ export default async function Page({
       slug.length <= 3 &&
       (!third || third === "new")
     )
-      return <Inventory section={second} id={third} />;
+      return (
+        <Suspense fallback={<p>Loading stock…</p>}>
+          <Inventory section={second} id={third} />
+        </Suspense>
+      );
   }
   if (module === "reports" && slug.length === 1) return <Reports />;
   if (

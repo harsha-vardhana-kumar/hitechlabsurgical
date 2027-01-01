@@ -1,8 +1,13 @@
 "use client";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   LayoutDashboard,
   FileText,
@@ -22,9 +27,13 @@ import {
   X,
   ArrowUpRight,
 } from "lucide-react";
+import { Brand, BrandMark } from "./brand";
+import { useDismiss } from "./use-dismiss";
 import { useWorkspace } from "./provider";
 import { availableStock, batchStatus, status } from "../domain/selectors";
-import { documentPaths } from "../domain/types";
+import { appName } from "../domain/display";
+import { sentence } from "../domain/status-tone";
+import { documentLabels, documentPaths } from "../domain/types";
 const navigation = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/sales/invoices", label: "Sales", icon: FileText },
@@ -57,13 +66,27 @@ const children: Record<string, [string, string][]> = {
     ["Adjustments", "/inventory/adjustments"],
   ],
 };
+const noChange = () => () => {};
+/** The server and first render say "Ctrl K"; Apple devices switch after hydration. */
+const useShortcut = () =>
+  useSyncExternalStore(
+    noChange,
+    () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ K" : "Ctrl K"),
+    () => "Ctrl K",
+  );
+/** The stock overview matches only its own address; other entries also match their records. */
+const isCurrent = (path: string, href: string) =>
+  path === href || (href !== "/inventory" && path.startsWith(href + "/"));
 export function Shell({ children: content }: { children: ReactNode }) {
   const { w, session } = useWorkspace(),
     path = usePathname(),
     [collapsed, setCollapsed] = useState(false),
     [query, setQuery] = useState("");
   const drawer = useRef<HTMLDialogElement>(null),
-    search = useRef<HTMLDialogElement>(null);
+    search = useRef<HTMLDialogElement>(null),
+    notifications = useDismiss(),
+    userMenu = useDismiss(),
+    shortcut = useShortcut();
   const active = navigation.find(
     (n) => path.split("/")[1] === n.href.split("/")[1],
   );
@@ -100,13 +123,13 @@ export function Shell({ children: content }: { children: ReactNode }) {
       .map((p) => ({
         id: p.id,
         label: p.name,
-        sub: p.kind,
+        sub: sentence(p.kind),
         href: `/${p.kind === "customer" ? "customers" : "suppliers"}/${p.id}`,
       })),
     ...w.documents.map((d) => ({
       id: d.id,
       label: d.number,
-      sub: `${d.kind} · ${w.parties.find((p) => p.id === d.partyId)?.name || ""}`,
+      sub: `${documentLabels[d.kind]} · ${w.parties.find((p) => p.id === d.partyId)?.name || ""}`,
       href: `${documentPaths[d.kind]}/${d.id}`,
     })),
   ]
@@ -124,22 +147,19 @@ export function Shell({ children: content }: { children: ReactNode }) {
           className="brand"
           onClick={() => drawer.current?.close()}
         >
-          <Image
-            src={
-              collapsed && !mobile
-                ? "/brand/hitech-mark.svg"
-                : "/brand/hitech-logo.svg"
-            }
-            alt="Hitech Lab & Surgical Solutions"
-            width={collapsed && !mobile ? 36 : 178}
-            height={44}
-            loading="eager"
-          />
+          {collapsed && !mobile ? (
+            <>
+              <BrandMark />
+              <span className="sr-only">{appName}</span>
+            </>
+          ) : (
+            <Brand />
+          )}
         </Link>
         {(!collapsed || mobile) && (
           <div className="workspace-label">
             <span className="status-dot" />
-            Demo Workspace<small>Business operations</small>
+            Demo workspace<small>Billing and operations</small>
           </div>
         )}
         <nav aria-label={mobile ? "Mobile navigation" : "Main navigation"}>
@@ -149,10 +169,15 @@ export function Shell({ children: content }: { children: ReactNode }) {
                 title={n.label}
                 href={n.href}
                 className={`nav-link ${active?.label === n.label ? "active" : ""}`}
+                aria-current={
+                  path === n.href && !children[n.label] ? "page" : undefined
+                }
                 onClick={() => drawer.current?.close()}
               >
-                <n.icon size={18} />
-                {(!collapsed || mobile) && <span>{n.label}</span>}
+                <n.icon size={18} aria-hidden />
+                <span className={collapsed && !mobile ? "sr-only" : ""}>
+                  {n.label}
+                </span>
               </Link>
               {active?.label === n.label &&
                 (!collapsed || mobile) &&
@@ -161,7 +186,8 @@ export function Shell({ children: content }: { children: ReactNode }) {
                     key={href}
                     href={href}
                     onClick={() => drawer.current?.close()}
-                    className={`subnav ${path === href || path.startsWith(href + "/") ? "active" : ""}`}
+                    className={`subnav ${isCurrent(path, href) ? "active" : ""}`}
+                    aria-current={path === href ? "page" : undefined}
                   >
                     {label}
                   </Link>
@@ -176,8 +202,10 @@ export function Shell({ children: content }: { children: ReactNode }) {
             className={`nav-link ${path.startsWith("/settings") ? "active" : ""}`}
             onClick={() => drawer.current?.close()}
           >
-            <Settings size={18} />
-            {(!collapsed || mobile) && "Settings"}
+            <Settings size={18} aria-hidden />
+            <span className={collapsed && !mobile ? "sr-only" : ""}>
+              Settings
+            </span>
           </Link>
           {!mobile && (
             <button
@@ -186,10 +214,10 @@ export function Shell({ children: content }: { children: ReactNode }) {
               onClick={() => setCollapsed((v) => !v)}
             >
               {collapsed ? (
-                <PanelLeftOpen size={17} />
+                <PanelLeftOpen size={18} />
               ) : (
                 <>
-                  <PanelLeftClose size={17} />
+                  <PanelLeftClose size={18} />
                   Collapse sidebar
                 </>
               )}
@@ -213,8 +241,11 @@ export function Shell({ children: content }: { children: ReactNode }) {
               <Menu size={20} />
             </button>
             <span className="breadcrumb">
-              Workspace <span>/</span>{" "}
-              <strong>{active?.label || "Settings"}</strong>
+              <span className="breadcrumb-root">Workspace</span>
+              <strong>
+                {active?.label ||
+                  (path.startsWith("/settings") ? "Settings" : "Page not found")}
+              </strong>
             </span>
           </div>
           <div className="actions">
@@ -222,30 +253,39 @@ export function Shell({ children: content }: { children: ReactNode }) {
               className="global-search"
               onClick={() => search.current?.showModal()}
             >
-              <Search size={15} />
+              <Search size={18} aria-hidden />
               <span>Search anything…</span>
-              <kbd>⌘ K</kbd>
+              <kbd>{shortcut}</kbd>
               <span className="sr-only">Search workspace</span>
             </button>
-            <details className="notification">
+            <details className="notification" ref={notifications}>
               <summary aria-label="Notifications">
-                <Bell size={18} />
+                <Bell size={18} aria-hidden />
                 {!!(low + expiring + overdue) && <i />}
               </summary>
               <div className="popover">
-                <h3>Needs attention</h3>
+                <strong>Needs attention</strong>
                 <Link href="/inventory/low-stock">
-                  {low} products at reorder level
+                  <b>{low}</b> products at reorder level
                 </Link>
                 <Link href="/inventory/batches">
-                  {expiring} batches near or past expiry
+                  <b>{expiring}</b> batches near or past expiry
                 </Link>
-                <Link href="/sales/invoices">{overdue} overdue invoices</Link>
+                <Link href="/sales/invoices">
+                  <b>{overdue}</b> overdue invoices
+                </Link>
               </div>
             </details>
-            <details className="user-menu">
-              <summary>
-                <span className="avatar">DA</span>
+            <details className="user-menu" ref={userMenu}>
+              <summary aria-label={`Account: ${session.name} ${session.role}`}>
+                <span className="avatar" aria-hidden>
+                  {session.name
+                    .split(/\s+/)
+                    .map((part) => part.charAt(0))
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </span>
                 <span className="user-label">
                   {session.name}
                   <small>{session.role}</small>
@@ -258,23 +298,23 @@ export function Shell({ children: content }: { children: ReactNode }) {
                   connected.
                 </p>
                 <Link href="/settings/workspace">
-                  Workspace settings <ArrowUpRight size={13} />
+                  Workspace settings <ArrowUpRight size={16} aria-hidden />
                 </Link>
               </div>
             </details>
           </div>
         </header>
-        <div className="demo-strip no-print">
+        <section className="demo-strip no-print" aria-label="Demo workspace">
           <span>
             <span className="status-dot" />
-            Demo Workspace
+            Demo workspace
           </span>
-          <span>Sample values · Saved in this browser only</span>
+          <span>Sample values, saved in this browser only</span>
           <Link href="/settings/workspace">Manage demo</Link>
-        </div>
+        </section>
         <main className="main-content">{content}</main>
         <footer className="app-footer no-print">
-          Hitech Lab & Surgical Solutions <span>Business workspace · Demo</span>
+          {appName} <span>Business workspace · Demo</span>
         </footer>
       </div>
       <dialog className="nav-drawer" ref={drawer} aria-label="Navigation">
@@ -293,7 +333,7 @@ export function Shell({ children: content }: { children: ReactNode }) {
         aria-label="Search anything…"
       >
         <div className="search-dialog-head">
-          <Search size={19} />
+          <Search size={18} aria-hidden />
           <input
             aria-label="Global search"
             placeholder="Search products, contacts and documents"
@@ -322,7 +362,7 @@ export function Shell({ children: content }: { children: ReactNode }) {
           {!results.length && (
             <p>
               {query
-                ? "No matching records."
+                ? "No records match that search. Try a shorter name or the document number."
                 : "Start typing a name, item code or document number."}
             </p>
           )}
