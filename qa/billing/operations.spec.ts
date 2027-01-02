@@ -13,7 +13,8 @@ function button(page: Page, name: string) {
 async function confirmAction(page: Page, action: string) {
   await button(page, action).click();
   const modal = page.getByRole("dialog");
-  await modal.getByRole("button", { name: "Confirm", exact: true }).click();
+  // The confirming button repeats the action, so the person sees what it will do.
+  await modal.getByRole("button", { name: action, exact: true }).click();
   await expect(modal).not.toBeVisible();
 }
 async function createParty(page: Page, path: string, name: string) {
@@ -178,11 +179,16 @@ test("billing preserves a dirty form on cancel and releases it on discard or sav
   await page.goto("/customers/new");
   await page.getByLabel("Display name").fill("Disposable test");
   const cancel = page.getByRole("link", { name: "Cancel", exact: true });
-  page.once("dialog", async (dialog) => {
-    expect(dialog.type()).toBe("confirm");
-    await dialog.dismiss();
-  });
+  const leave = page.getByRole("dialog", { name: "Leave without saving?" });
   await cancel.click();
+  await expect(leave).toBeVisible();
+  await button(page, "Keep editing").click();
+  await expect(leave).not.toBeVisible();
+  await expect(page).toHaveURL(/\/customers\/new$/);
+  await expect(page.getByLabel("Display name")).toHaveValue("Disposable test");
+  await cancel.click();
+  await page.keyboard.press("Escape");
+  await expect(leave).not.toBeVisible();
   await expect(page.getByLabel("Display name")).toHaveValue("Disposable test");
   const native = page.waitForEvent("dialog");
   await page.evaluate(() => {
@@ -191,8 +197,8 @@ test("billing preserves a dirty form on cancel and releases it on discard or sav
   const unload = await native;
   expect(unload.type()).toBe("beforeunload");
   await unload.dismiss();
-  page.once("dialog", (dialog) => dialog.accept());
   await cancel.click();
+  await button(page, "Discard changes").click();
   await expect(page).toHaveURL(/\/customers$/);
   await createParty(page, "/customers", "Fictional saved record");
   const cleanDialogs: string[] = [];

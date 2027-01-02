@@ -6,12 +6,14 @@ import {
   concatTransformationMatrix,
   type PDFFont,
   type PDFPage,
+  type RGB,
 } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { BillingDocument, Workspace } from "../domain/types";
 import { documentLabels } from "../domain/types";
-import { formatDate, money } from "../domain/dates";
+import { money } from "../domain/dates";
 import { status } from "../domain/selectors";
+import { statusText, statusTone, type Tone } from "../domain/status-tone";
 import { documentContent } from "./document-content";
 export interface PdfAssets {
   regular: Uint8Array;
@@ -25,8 +27,42 @@ const PAGE_W = 595.28,
   BOTTOM = 55;
 const navy = rgb(11 / 255, 43 / 255, 69 / 255),
   teal = rgb(8 / 255, 124 / 255, 128 / 255),
-  muted = rgb(0.42, 0.51, 0.57),
-  rule = rgb(0.88, 0.92, 0.94);
+  muted = hex("#526a79"),
+  rule = rgb(0.88, 0.92, 0.94),
+  grandFill = rgb(0.91, 0.96, 0.95);
+/** The same status colours the screen uses. */
+const toneColor: Record<Tone, RGB> = {
+  success: hex("#1f6b43"),
+  info: hex("#1d5f9e"),
+  warning: hex("#8a5a00"),
+  danger: hex("#a8393e"),
+  neutral: muted,
+};
+/** Printable width between the page margins. */
+export const PDF_CONTENT_WIDTH = WIDTH;
+const fixedColumns = [
+  { label: "#", width: 20 },
+  { label: "Description", width: 176 },
+  { label: "HSN", width: 46 },
+  { label: "Qty", width: 42, right: true },
+  { label: "Rate", width: 68, right: true },
+  { label: "Disc.", width: 34, right: true },
+  { label: "GST", width: 32, right: true },
+];
+/** The amount column takes what the others leave, so the table always fills the page width exactly. */
+export const PDF_ITEM_COLUMNS: {
+  label: string;
+  width: number;
+  right?: boolean;
+}[] = [
+  ...fixedColumns,
+  {
+    label: "Amount",
+    width: WIDTH - fixedColumns.reduce((n, column) => n + column.width, 0),
+    right: true,
+  },
+];
+export const PDF_TABLE_HEADER_SIZE = 7.5;
 function hex(value: string) {
   return rgb(
     parseInt(value.slice(1, 3), 16) / 255,
@@ -79,6 +115,14 @@ function drawLogo(
     page.pushOperators(popGraphicsState());
   }
 }
+interface Row {
+  text: string;
+  size: number;
+  bold?: boolean;
+  color?: RGB;
+  /** Space above the row. */
+  gap?: number;
+}
 export async function createDocumentPdf(
   w: Workspace,
   d: BillingDocument,
@@ -88,12 +132,17 @@ export async function createDocumentPdf(
   pdf.registerFontkit(fontkit);
   const regular = await pdf.embedFont(assets.regular, { subset: true }),
     semibold = await pdf.embedFont(assets.semibold, { subset: true });
-  pdf.setTitle(`${documentLabels[d.kind]} ${d.number}`);
-  pdf.setAuthor(w.settings.name);
+  const c = documentContent(w, d),
+    label = documentLabels[d.kind],
+    number = d.number || "Draft";
+  pdf.setTitle(`${label} ${d.number}`);
+  pdf.setAuthor(c.business.name);
   pdf.setSubject("Demo document — not for accounting use");
-  const c = documentContent(w, d);
   let page!: PDFPage;
   let y = 0;
+  const fontOf = (bold = false) => (bold ? semibold : regular);
+  const clean = (value: string) =>
+    value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
   function text(
     value: string,
     x: number,
@@ -103,8 +152,8 @@ export async function createDocumentPdf(
     color = navy,
     align: "left" | "right" = "left",
   ) {
-    const font = bold ? semibold : regular;
-    const safe = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+    const font = fontOf(bold),
+      safe = clean(value);
     page.drawText(safe, {
       x: align === "right" ? x - font.widthOfTextAtSize(safe, size) : x,
       y: at,
@@ -120,7 +169,7 @@ export async function createDocumentPdf(
     font: PDFFont = regular,
   ) {
     const lines: string[] = [];
-    for (const paragraph of value.replace(/\r/g, "").split("\n")) {
+    for (const paragraph of clean(value).replace(/\r/g, "").split("\n")) {
       let line = "";
       for (const word of paragraph.split(/\s+/)) {
         if (!word) continue;
@@ -148,133 +197,152 @@ export async function createDocumentPdf(
     }
     return lines;
   }
-  function line(at: number) {
+  function line(at: number, color = rule, thickness = 0.5) {
     page.drawLine({
       start: { x: LEFT, y: at },
       end: { x: PAGE_W - LEFT, y: at },
-      color: rule,
-      thickness: 0.5,
+      color,
+      thickness,
     });
   }
-  function newPage() {
+  function startPage(first = false) {
     page = pdf.addPage([PAGE_W, PAGE_H]);
     text(
       "DEMO DOCUMENT · NOT FOR ACCOUNTING USE",
       LEFT,
       813,
-      6.5,
+      7,
       false,
       muted,
     );
-    drawLogo(page, assets.logo, LEFT, 791, 182);
-    text(
-      documentLabels[d.kind].toUpperCase(),
-      PAGE_W - LEFT,
-      779,
-      13,
-      true,
-      navy,
-      "right",
-    );
-    text(d.number || "DRAFT", PAGE_W - LEFT, 760, 9.5, true, teal, "right");
-    text(
-      `${formatDate(d.date)} · ${status(w, d).replaceAll("-", " ").toUpperCase()}`,
-      PAGE_W - LEFT,
-      746,
-      7.5,
-      false,
-      muted,
-      "right",
-    );
-    line(728);
-    y = 711;
+    drawLogo(page, assets.logo, LEFT, first ? 800 : 802, first ? 138 : 92);
+    if (first) {
+      y = 748;
+      return;
+    }
+    // Later pages repeat enough to identify a loose sheet.
+    text(`${label} ${number}`, PAGE_W - LEFT, 786, 9, true, navy, "right");
+    line(770);
+    y = 752;
   }
   function ensure(height: number) {
-    if (y - height < BOTTOM) newPage();
+    if (y - height < BOTTOM) startPage();
   }
-  function paragraph(value: string, size = 8.5, bold = false, color = navy) {
-    for (const v of wrap(value, WIDTH, size, bold ? semibold : regular)) {
-      ensure(size + 7);
-      text(v, LEFT, y, size, bold, color);
-      y -= size + 5;
+  function paragraph(row: Row, width = WIDTH) {
+    y -= row.gap || 0;
+    for (const v of wrap(row.text, width, row.size, fontOf(row.bold))) {
+      ensure(row.size + 7);
+      text(v, LEFT, y, row.size, row.bold, row.color);
+      y -= row.size + 5;
     }
   }
-  newPage();
-  if (c.business.name !== "Hitech Life Science & Surgicals")
-    paragraph(c.business.name, 10, true);
-  for (const v of c.businessLines) paragraph(v, 8, false, muted);
-  y -= 10;
-  ensure(80);
-  const partyY = y;
-  const leftLines = [
-    {
-      v: d.kind.startsWith("purchase") ? "SUPPLIER" : "BILL TO",
+  const heightOf = (rows: Row[], width: number) =>
+    rows.reduce(
+      (n, r) =>
+        n +
+        (r.gap || 0) +
+        wrap(r.text, width, r.size, fontOf(r.bold)).length * (r.size + 5),
+      0,
+    );
+  function stack(rows: Row[], x: number, from: number, width: number) {
+    let at = from;
+    for (const row of rows) {
+      at -= row.gap || 0;
+      for (const v of wrap(row.text, width, row.size, fontOf(row.bold))) {
+        text(v, x, at, row.size, row.bold, row.color);
+        at -= row.size + 5;
+      }
+    }
+    return at;
+  }
+  /** Two columns that wrap inside their own width. Text too tall for the page runs full width instead, so nothing overlaps. */
+  function columns(left: Row[], right: Row[], leftWidth = 270) {
+    const rightX = LEFT + leftWidth + 24,
+      rightWidth = PAGE_W - LEFT - rightX,
+      height = Math.max(heightOf(left, leftWidth), heightOf(right, rightWidth));
+    if (height <= Math.min(y - BOTTOM, 430)) {
+      const from = y;
+      y = Math.min(
+        stack(left, LEFT, from, leftWidth),
+        stack(right, rightX, from, rightWidth),
+      );
+    } else for (const row of [...left, ...right]) paragraph(row);
+  }
+  startPage(true);
+  const currentStatus = status(w, d),
+    titleX = PAGE_W - LEFT,
+    titleWidth = 228;
+  // Title block, right aligned beside the business details.
+  let titleY = 783;
+  text(label, titleX, titleY, 17, true, navy, "right");
+  titleY -= 19;
+  for (const v of wrap(number, titleWidth, 10, semibold)) {
+    text(v, titleX, titleY, 10, true, navy, "right");
+    titleY -= 14;
+  }
+  for (const v of c.dates) {
+    text(v, titleX, titleY, 8, false, muted, "right");
+    titleY -= 13;
+  }
+  text(
+    statusText(currentStatus).toUpperCase(),
+    titleX,
+    titleY - 1,
+    7.5,
+    true,
+    toneColor[statusTone(currentStatus)],
+    "right",
+  );
+  titleY -= 14;
+  const business: Row[] = [
+    { text: c.business.name, size: 10.5, bold: true, color: navy },
+    ...c.businessLines.map((v) => ({ text: v, size: 8, color: muted })),
+  ];
+  const businessWidth = WIDTH - titleWidth - 20;
+  if (heightOf(business, businessWidth) <= 300)
+    y = stack(business, LEFT, y, businessWidth);
+  else {
+    y = Math.min(y, titleY - 8);
+    for (const row of business) paragraph(row);
+  }
+  y = pdf.getPageCount() === 1 ? Math.min(y, titleY) - 2 : y - 2;
+  line(y, teal, 1.5);
+  y -= 20;
+  const heading = (v: string, gap = 0): Row => ({
+      text: v.toUpperCase(),
       size: 7,
       bold: true,
       color: muted,
-    },
-    {
-      v: c.party?.name || "Contact not selected",
-      size: 10,
-      bold: true,
-      color: navy,
-    },
-    ...[
-      d.billingAddress || c.party?.billingAddress,
-      c.party?.gstin ? `GSTIN: ${c.party.gstin}` : "",
-      c.party?.phone,
-    ]
-      .filter(Boolean)
-      .map((v) => ({ v: v!, size: 8, bold: false, color: muted })),
-  ];
-  // Use full-width stacked sections for arbitrarily long addresses, so nothing can overlap the item table.
-  for (const row of leftLines) paragraph(row.v, row.size, row.bold, row.color);
-  const details = [
-    d.dueDate
-      ? `${d.kind === "quotation" ? "Valid until" : "Due date"}: ${formatDate(d.dueDate)}`
-      : "",
-    d.placeOfSupply ? `Place of supply: ${d.placeOfSupply}` : "",
-    d.reference ? `Reference: ${d.reference}` : "",
-    d.paymentTerms ? `Payment terms: ${d.paymentTerms}` : "",
-    d.salesperson ? `Salesperson: ${d.salesperson}` : "",
-    d.deliveryReference ? `Delivery: ${d.deliveryReference}` : "",
-  ].filter(Boolean);
-  if (
-    partyY - y <= 80 &&
-    leftLines.every((row) =>
-      row.v
-        .split("\n")
-        .every(
-          (v) =>
-            (row.bold ? semibold : regular).widthOfTextAtSize(v, row.size) <=
-            260,
-        ),
-    ) &&
-    details.every((v) => regular.widthOfTextAtSize(v, 8) < 220)
-  ) {
-    let rightY = partyY;
-    for (const v of details) {
-      text(v, PAGE_W - LEFT, rightY, 8, false, muted, "right");
-      rightY -= 14;
-    }
-    y = Math.min(y, rightY);
-  } else for (const v of details) paragraph(v, 8, false, muted);
-  if (d.shippingAddress && d.shippingAddress !== d.billingAddress) {
-    y -= 6;
-    paragraph(`Ship to: ${d.shippingAddress}`, 8, false, muted);
-  }
-  y -= 17;
-  const widths = [18, 153, 40, 38, 59, 31, 31, WIDTH - 470],
-    labels = [
-      "#",
-      "DESCRIPTION",
-      "HSN",
-      "QTY",
-      "RATE",
-      "DISC.",
-      "GST",
-      "AMOUNT",
-    ];
+      gap,
+    }),
+    body = (v: string): Row => ({ text: v, size: 8, color: muted });
+  columns(
+    [
+      heading(c.partyHeading),
+      {
+        text: c.party?.name || "Contact not selected",
+        size: 10,
+        bold: true,
+        color: navy,
+        gap: 3,
+      },
+      ...[
+        d.billingAddress || c.party?.billingAddress,
+        c.party?.gstin ? `GSTIN: ${c.party.gstin}` : "",
+        c.party?.phone,
+      ]
+        .filter((v): v is string => !!v)
+        .map(body),
+    ],
+    [
+      ...(c.details.length ? [heading("Document details")] : []),
+      ...c.details.map(body),
+      ...(c.shipTo
+        ? [heading("Ship to", c.details.length ? 7 : 0), body(c.shipTo)]
+        : []),
+    ],
+  );
+  y -= 14;
   function tableHeader() {
     ensure(35);
     page.drawRectangle({
@@ -285,18 +353,18 @@ export async function createDocumentPdf(
       color: navy,
     });
     let x = LEFT;
-    labels.forEach((label, i) => {
+    for (const column of PDF_ITEM_COLUMNS) {
       text(
-        label,
-        i >= 3 ? x + widths[i] - 5 : x + 4,
+        column.label,
+        column.right ? x + column.width - 5 : x + 4,
         y - 1,
-        6.1,
+        PDF_TABLE_HEADER_SIZE,
         true,
         rgb(1, 1, 1),
-        i >= 3 ? "right" : "left",
+        column.right ? "right" : "left",
       );
-      x += widths[i];
-    });
+      x += column.width;
+    }
     y -= 27;
   }
   tableHeader();
@@ -314,54 +382,82 @@ export async function createDocumentPdf(
         d.taxPolicy.enabled ? `${item.taxBps / 100}%` : "—",
         `${money(c.total.lines[index].total)}\nNet ${money(c.total.lines[index].taxable)}`,
       ],
-      cells = values.map((v, i) =>
-        wrap(v, widths[i] - 9, i === 7 ? 7 : 7.5, i === 1 ? semibold : regular),
-      ),
-      count = Math.max(...cells.map((c) => c.length)),
-      rowHeight = count * 11 + 10;
+      nameLines = wrap(item.name, PDF_ITEM_COLUMNS[1].width - 9, 7.5, semibold)
+        .length,
+      cells = values.map((v, i) => {
+        const column = PDF_ITEM_COLUMNS[i],
+          room = column.width - 9,
+          bold = i === 1 || i === 7;
+        // A very large figure shrinks to stay on one line rather than breaking in the middle.
+        const size = column.right
+          ? Math.max(
+              5.5,
+              Math.min(
+                7.5,
+                ...v
+                  .split("\n")
+                  .map(
+                    (t) =>
+                      (7.5 * room) /
+                      Math.max(room, fontOf(bold).widthOfTextAtSize(t, 7.5)),
+                  ),
+              ),
+            )
+          : 7.5;
+        return { lines: wrap(v, room + 0.01, size, fontOf(bold)), size };
+      }),
+      count = Math.max(...cells.map((cell) => cell.lines.length)),
+      rowHeight = count * 11 + 7;
     if (rowHeight <= PAGE_H - 210 && y - rowHeight < BOTTOM) {
-      newPage();
+      startPage();
       tableHeader();
     }
     for (let row = 0; row < count; row++) {
       if (y - 14 < BOTTOM) {
-        newPage();
+        startPage();
         tableHeader();
         text(`Item ${index + 1} continued`, LEFT + 4, y, 7, false, muted);
         y -= 13;
       }
       let x = LEFT;
       cells.forEach((cell, i) => {
-        if (cell[row])
+        const column = PDF_ITEM_COLUMNS[i],
+          strong = (i === 1 && row < nameLines) || (i === 7 && row === 0);
+        if (cell.lines[row])
           text(
-            cell[row],
-            i >= 3 ? x + widths[i] - 5 : x + 4,
+            cell.lines[row],
+            column.right ? x + column.width - 5 : x + 4,
             y,
-            i === 7 ? 7 : 7.5,
-            i === 1 && row === 0,
-            row > 0 ? muted : navy,
-            i >= 3 ? "right" : "left",
+            cell.size,
+            strong,
+            row > 0 && !strong ? muted : navy,
+            column.right ? "right" : "left",
           );
-        x += widths[i];
+        x += column.width;
       });
       y -= 11;
     }
-    y -= 10;
-    line(y + 8);
+    line(y + 5);
+    y -= 7;
   });
-  y -= 15;
-  ensure(c.summary.length * 21 + 14);
-  for (const [label, value] of c.summary) {
-    const grand = label === "Grand total";
+  y -= 14;
+  const totalsX = 314,
+    totalsHeight = c.summary.length * 19 + 17;
+  ensure(totalsHeight);
+  const totalsTop = y,
+    totalsPage = page;
+  for (const [name, value] of c.summary) {
+    const grand = name === "Grand total";
+    if (grand) y -= 3;
     if (grand)
       page.drawRectangle({
-        x: 300,
+        x: totalsX,
         y: y - 6,
-        width: PAGE_W - LEFT - 300,
-        height: 22,
-        color: rgb(0.91, 0.96, 0.95),
+        width: PAGE_W - LEFT - totalsX,
+        height: 20,
+        color: grandFill,
       });
-    text(label, 307, y, grand ? 9 : 8, grand, grand ? teal : muted);
+    text(name, totalsX + 7, y, grand ? 9 : 8, grand, grand ? teal : muted);
     text(
       value,
       PAGE_W - LEFT - 7,
@@ -371,23 +467,47 @@ export async function createDocumentPdf(
       grand ? teal : navy,
       "right",
     );
-    y -= 21;
+    y -= grand ? 22 : 19;
   }
-  for (const [title, value] of [
-    ["Notes", d.notes],
-    ["Payment details", c.bank.map(([k, v]) => `${k}: ${v}`).join("\n")],
-    ["Terms & conditions", d.terms],
-  ] as const) {
-    if (!value) continue;
-    y -= 17;
+  const notes: Row[] = [
+      ...(d.notes ? [heading("Notes"), body(d.notes)] : []),
+      ...(c.bank.length
+        ? [
+            heading("Payment details", d.notes ? 10 : 0),
+            ...c.bank.map(([k, v]) => body(`${k}: ${v}`)),
+          ]
+        : []),
+    ],
+    terms: Row[] = d.terms
+      ? [heading("Terms & conditions"), body(d.terms)]
+      : [];
+  // Notes sit beside the totals, as on screen, whenever they fit there.
+  const notesWidth = totalsX - LEFT - 24;
+  if (notes.length) {
+    if (
+      page === totalsPage &&
+      heightOf(notes, notesWidth) <= totalsTop - BOTTOM
+    )
+      y = Math.min(y, stack(notes, LEFT, totalsTop, notesWidth));
+    else {
+      y -= 12;
+      ensure(35);
+      for (const row of notes) paragraph(row);
+    }
+  }
+  if (terms.length) {
+    y -= 12;
     ensure(35);
-    paragraph(title.toUpperCase(), 7, true, muted);
-    paragraph(value, 8, false, muted);
+    for (const row of terms) paragraph(row);
   }
   ensure(95);
   y -= 24;
-  text(`For ${c.business.name}`, PAGE_W - LEFT, y, 8, true, navy, "right");
-  y -= 48;
+  const signer = wrap(`For ${c.business.name}`, WIDTH, 8, semibold);
+  for (const v of signer) {
+    text(v, PAGE_W - LEFT, y, 8, true, navy, "right");
+    y -= 12;
+  }
+  y -= 36;
   text(
     c.business.signature || "Authorized signatory",
     PAGE_W - LEFT,
@@ -399,7 +519,7 @@ export async function createDocumentPdf(
   );
   if (c.business.footer) {
     y -= 25;
-    paragraph(c.business.footer, 7.5, false, muted);
+    paragraph({ text: c.business.footer, size: 7.5, color: muted });
   }
   const pages = pdf.getPages();
   pages.forEach((p, index) => {
@@ -423,7 +543,7 @@ export async function downloadDocumentPdf(w: Workspace, d: BillingDocument) {
   const urls = [
     "/fonts/manrope-regular.ttf",
     "/fonts/manrope-semibold.ttf",
-    c.business.logo,
+    c.logo,
   ];
   const responses = await Promise.all(urls.map((url) => fetch(url)));
   if (responses.some((r) => !r.ok))

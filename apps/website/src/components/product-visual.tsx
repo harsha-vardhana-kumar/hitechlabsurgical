@@ -2,16 +2,43 @@
 
 import Image from 'next/image';
 import { useState } from 'react';
-import type { Product } from '@hitech/types';
+import type { CategoryId } from '@hitech/types';
 import { getCategory } from '@/data/categories';
+import type { ProductImage } from '@/lib/product-image';
+import { CategoryIcon } from './icons';
 
-export function ProductVisual({ product, large = false, eager = false }: { product: Pick<Product, 'image' | 'imageAlt' | 'category' | 'name' | 'categoryImage' | 'categoryName'>; large?: boolean; eager?: boolean }) {
+type Props = {
+  image: ProductImage;
+  category: CategoryId;
+  name: string;
+  alt?: string;
+  variant?: 'card' | 'thumb' | 'large';
+  eager?: boolean;
+};
+const sizes = {
+  card: '(max-width: 700px) 50vw, (max-width: 1150px) 33vw, 250px',
+  thumb: '96px',
+  large: '(max-width: 700px) 100vw, 50vw',
+};
+
+export function ProductVisual({ image, category, name, alt, variant = 'card', eager = false }: Props) {
   const [failed, setFailed] = useState(false);
-  const base = failed ? '/images/product-placeholder.svg' : product.image || product.categoryImage || getCategory(product.category)?.image || '/images/product-placeholder.svg';
+  const label = getCategory(category)?.shortName || 'Laboratory';
+  if (failed || image.kind === 'placeholder') {
+    return <div className={`product-visual is-placeholder product-visual-${variant}`} role={variant === 'thumb' ? undefined : 'img'} aria-label={variant === 'thumb' ? undefined : `No photograph of ${name} yet; available on request`} aria-hidden={variant === 'thumb' || undefined}>
+      {variant === 'thumb' ? <CategoryIcon category={category} size={20} /> : <>
+        <Image className="placeholder-mark" src="/brand/hitech-mark-dark.svg" width={96} height={96} alt="" unoptimized />
+        <span className="placeholder-label"><CategoryIcon category={category} size={16} />{label}</span>
+        <span className="placeholder-note">Product photo on request</span>
+      </>}
+    </div>;
+  }
+  const illustrative = image.kind === 'illustration';
   // Separate the above-fold illustration URL from lazy thumbnails of the same asset.
-  const src = (large || eager) && !product.image && !failed ? `${base}?view=lead` : base;
-  return <div className={`product-visual${large ? ' product-visual-large' : ''}`}>
-    <Image src={src} alt={product.image && !failed ? product.imageAlt || product.name : `Illustrative ${getCategory(product.category)?.shortName.toLowerCase() || 'laboratory'} image; exact product photo available on enquiry`} fill sizes={large ? '(max-width: 768px) 100vw, 50vw' : '(max-width: 600px) 90vw, (max-width: 1000px) 45vw, 25vw'} loading={large || eager ? 'eager' : 'lazy'} onError={() => setFailed(true)} />
-    {!product.image && <span className="image-caption">Illustrative image</span>}
+  const src = illustrative && eager ? `${image.src}?view=lead` : image.src;
+  const text = illustrative ? `Illustrative ${label.toLowerCase()} image; exact product photo available on enquiry` : alt || name;
+  return <div className={`product-visual product-visual-${variant}`}>
+    <Image src={src} alt={variant === 'thumb' ? '' : text} fill sizes={sizes[variant]} loading={eager ? 'eager' : 'lazy'} onError={() => setFailed(true)} />
+    {illustrative && variant === 'card' && <span className="image-caption">Illustrative image</span>}
   </div>;
 }

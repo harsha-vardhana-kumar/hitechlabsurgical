@@ -3,12 +3,17 @@ import { useEffect, useRef, useState, useId, type ReactNode } from "react";
 import { StatusBadge } from "@hitech/ui";
 import {
   X,
+  ArrowUp,
+  ArrowDown,
   ArrowUpDown,
   Search,
+  SearchX,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   PackageOpen,
 } from "lucide-react";
+import { plural } from "../lib/display";
 export function PageHeader({
   title,
   description,
@@ -23,35 +28,117 @@ export function PageHeader({
   return (
     <div className="page-heading">
       <div>
-        <p className="eyebrow">{eyebrow || "Website workspace"}</p>
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title}</h1>
         {description && <p className="muted">{description}</p>}
       </div>
-      <div className="actions">{actions}</div>
+      {actions && <div className="actions">{actions}</div>}
     </div>
   );
 }
 export function Panel({
   title,
+  description,
   action,
   children,
   className = "",
+  id,
 }: {
   title?: string;
+  description?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** Makes the panel a target for SectionNav. */
+  id?: string;
 }) {
   return (
-    <section className={`panel ${className}`}>
+    <section
+      className={`panel ${className}`}
+      id={id}
+      tabIndex={id ? -1 : undefined}
+    >
       {title && (
         <div className="panel-heading">
-          <h2>{title}</h2>
+          <div>
+            <h2>{title}</h2>
+            {description && <p>{description}</p>}
+          </div>
           {action}
         </div>
       )}
       {children}
     </section>
+  );
+}
+/** A panel whose fields fold away. The parent owns the open state so it can reveal errors inside. */
+export function FoldPanel({
+  title,
+  summary,
+  open,
+  onToggle,
+  children,
+  id,
+}: {
+  title: string;
+  summary: ReactNode;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  children: ReactNode;
+  id?: string;
+}) {
+  const body = useId();
+  return (
+    <section
+      className={`panel fold-panel ${open ? "is-open" : ""}`}
+      id={id}
+      tabIndex={id ? -1 : undefined}
+    >
+      <div className="fold-heading">
+        <h2>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={body}
+            onClick={() => onToggle(!open)}
+          >
+            {title}
+            <ChevronDown size={18} />
+          </button>
+        </h2>
+        <div className="fold-summary">{summary}</div>
+      </div>
+      <div id={body} className="fold-body" hidden={!open}>
+        {children}
+      </div>
+    </section>
+  );
+}
+/** Jumps within a long editor. Buttons rather than hash links, which would trip the unsaved-changes guard. */
+export function SectionNav({
+  label,
+  items,
+}: {
+  label: string;
+  items: { id: string; label: string; onSelect?: () => void }[];
+}) {
+  return (
+    <nav className="section-nav" aria-label={label}>
+      {items.map((item) => (
+        <button
+          type="button"
+          key={item.id}
+          onClick={() => {
+            item.onSelect?.();
+            const target = document.getElementById(item.id);
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({ block: "start" });
+          }}
+        >
+          {item.label}
+        </button>
+      ))}
+    </nav>
   );
 }
 export function Status({ value }: { value: string }) {
@@ -64,18 +151,23 @@ export function Status({ value }: { value: string }) {
 }
 export function Empty({
   title = "No records found",
-  description = "Try another search or filter.",
+  description,
+  icon,
+  page = false,
   children,
 }: {
   title?: string;
   description?: string;
+  icon?: ReactNode;
+  /** The message stands in for a whole screen, so it carries the page heading. */
+  page?: boolean;
   children?: ReactNode;
 }) {
   return (
     <div className="empty">
-      <PackageOpen size={30} strokeWidth={1.5} />
-      <h2>{title}</h2>
-      <p>{description}</p>
+      {icon || <PackageOpen size={20} />}
+      {page ? <h1>{title}</h1> : <h2>{title}</h2>}
+      {description && <p>{description}</p>}
       {children}
     </div>
   );
@@ -145,11 +237,12 @@ export function Modal({
         <div className="modal-heading">
           <h2 id={id}>{title}</h2>
           <button
+            type="button"
             className="icon-button"
             aria-label="Close dialog"
             onClick={onClose}
           >
-            <X size={19} />
+            <X size={20} />
           </button>
         </div>
         {children}
@@ -163,6 +256,8 @@ export interface Column<T> {
   value: (r: T) => string | number;
   render?: (r: T) => ReactNode;
   primary?: boolean;
+  /** Set to false for columns that hold buttons or links rather than data. */
+  sortable?: boolean;
 }
 export function DataTable<T extends { id: string }>({
   rows,
@@ -171,7 +266,13 @@ export function DataTable<T extends { id: string }>({
   toolbar,
   selection,
   onSelection,
+  total = rows.length,
+  noun = "records",
+  emptyTitle,
+  emptyDescription,
   emptyAction,
+  onClearFilters,
+  simple = false,
   initialSort,
   initialDescending = false,
 }: {
@@ -183,10 +284,20 @@ export function DataTable<T extends { id: string }>({
   toolbar?: ReactNode;
   selection?: string[];
   onSelection?: (ids: string[]) => void;
+  /** Record count before the caller's own filters, to tell "nothing yet" from "nothing matches". */
+  total?: number;
+  /** Plural name used in counts and empty messages. */
+  noun?: string;
+  emptyTitle?: string;
+  emptyDescription?: string;
   emptyAction?: ReactNode;
+  onClearFilters?: () => void;
+  /** Short fixed lists: no search, toolbar or paging. */
+  simple?: boolean;
 }) {
+  const sortable = columns.filter((c) => c.sortable !== false);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState(initialSort || columns[0]?.key || "");
+  const [sort, setSort] = useState(initialSort || sortable[0]?.key || "");
   const [descending, setDescending] = useState(initialDescending);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
@@ -203,36 +314,71 @@ export function DataTable<T extends { id: string }>({
         : String(x).localeCompare(String(y))) * (descending ? -1 : 1)
     );
   });
-  const pages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const size = simple ? Math.max(1, filtered.length) : perPage;
+  const pages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, pages);
-  const visible = filtered.slice((current - 1) * perPage, current * perPage);
+  const visible = filtered.slice((current - 1) * size, current * size);
   const all =
     visible.length > 0 && visible.every((r) => selection?.includes(r.id));
+  const cellClass = (c: Column<T>) =>
+    c.primary ? "primary-cell" : c.sortable === false ? "action-cell" : "";
   return (
     <div className="data-table">
-      <div className="table-toolbar">
-        <label className="search-field">
-          <Search size={17} />
-          <input
-            aria-label="Search records"
-            placeholder="Search records…"
-            value={query}
+      {!simple && total > 0 && (
+        <div className="table-toolbar">
+          <label className="search-field">
+            <Search size={18} />
+            <input
+              type="search"
+              aria-label="Search records"
+              placeholder={`Search ${noun}…`}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          {toolbar}
+          {/* Column headings are hidden in the card layout, so sorting moves here. */}
+          <select
+            className="card-sort"
+            aria-label="Sort records"
+            value={`${sort}:${descending ? "desc" : "asc"}`}
             onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
+              const [key, direction] = e.target.value.split(":");
+              setSort(key);
+              setDescending(direction === "desc");
             }}
-          />
-        </label>
-        {toolbar}
-        <span className="table-count">{filtered.length} records</span>
-      </div>
+          >
+            {sortable.flatMap((c) => [
+              <option key={`${c.key}:asc`} value={`${c.key}:asc`}>
+                Sort: {c.title}, ascending
+              </option>,
+              <option key={`${c.key}:desc`} value={`${c.key}:desc`}>
+                Sort: {c.title}, descending
+              </option>,
+            ])}
+          </select>
+          <span className="table-count" role="status">
+            {filtered.length === total
+              ? plural(
+                  total,
+                  noun.replace(/ies$/, "y").replace(/s$/, ""),
+                  noun,
+                )
+              : `${filtered.length} of ${total} ${noun}`}
+          </span>
+        </div>
+      )}
       {filtered.length ? (
         <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
+          {/* Explicit roles keep the table semantics when rows are laid out as cards. */}
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row">
                 {onSelection && (
-                  <th className="select-cell">
+                  <th role="columnheader" scope="col" className="select-cell">
                     <input
                       type="checkbox"
                       aria-label="Select current page"
@@ -254,38 +400,58 @@ export function DataTable<T extends { id: string }>({
                     />
                   </th>
                 )}
-                {columns.map((c) => (
-                  <th
-                    key={c.key}
-                    aria-sort={
-                      sort === c.key
-                        ? descending
-                          ? "descending"
-                          : "ascending"
-                        : "none"
-                    }
-                  >
-                    <button
-                      onClick={() => {
-                        if (sort === c.key) setDescending(!descending);
-                        else {
-                          setSort(c.key);
-                          setDescending(false);
-                        }
-                      }}
+                {columns.map((c) =>
+                  c.sortable === false ? (
+                    <th
+                      key={c.key}
+                      role="columnheader"
+                      scope="col"
+                      className={cellClass(c)}
                     >
                       {c.title}
-                      <ArrowUpDown size={12} />
-                    </button>
-                  </th>
-                ))}
+                    </th>
+                  ) : (
+                    <th
+                      key={c.key}
+                      role="columnheader"
+                      scope="col"
+                      aria-sort={
+                        sort === c.key
+                          ? descending
+                            ? "descending"
+                            : "ascending"
+                          : "none"
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (sort === c.key) setDescending(!descending);
+                          else {
+                            setSort(c.key);
+                            setDescending(false);
+                          }
+                        }}
+                      >
+                        {c.title}
+                        {sort !== c.key ? (
+                          <ArrowUpDown size={16} />
+                        ) : descending ? (
+                          <ArrowDown size={16} />
+                        ) : (
+                          <ArrowUp size={16} />
+                        )}
+                      </button>
+                    </th>
+                  ),
+                )}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {visible.map((row) => (
-                <tr key={row.id}>
+                <tr key={row.id} role="row">
                   {onSelection && (
-                    <td className="select-cell">
+                    <td role="cell" className="select-cell">
                       <input
                         type="checkbox"
                         aria-label={`Select ${columns[0].value(row)}`}
@@ -303,8 +469,9 @@ export function DataTable<T extends { id: string }>({
                   {columns.map((c) => (
                     <td
                       key={c.key}
+                      role="cell"
                       data-label={c.title}
-                      className={c.primary ? "primary-cell" : ""}
+                      className={cellClass(c)}
                     >
                       {c.render ? c.render(row) : c.value(row)}
                     </td>
@@ -315,51 +482,79 @@ export function DataTable<T extends { id: string }>({
           </table>
         </div>
       ) : (
-        <Empty>{emptyAction}</Empty>
+        <Empty
+          title={
+            total === 0 ? emptyTitle || `No ${noun} yet` : `No matching ${noun}`
+          }
+          description={
+            total === 0
+              ? emptyDescription
+              : `None of the ${total} ${noun} match this search or filter.`
+          }
+          icon={total ? <SearchX size={20} /> : undefined}
+        >
+          {total === 0
+            ? emptyAction
+            : (query || onClearFilters) && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    setQuery("");
+                    onClearFilters?.();
+                  }}
+                >
+                  Clear search and filters
+                </button>
+              )}
+        </Empty>
       )}
-      <div className="pagination">
-        <span>
-          {filtered.length
-            ? `${(current - 1) * perPage + 1}–${Math.min(current * perPage, filtered.length)} of ${filtered.length}`
-            : "0 records"}
-        </span>
-        <label>
-          Rows{" "}
-          <select
-            aria-label="Rows per page"
-            value={perPage}
-            onChange={(e) => {
-              setPerPage(Number(e.target.value));
-              setPage(1);
-            }}
-          >
-            <option>10</option>
-            <option>25</option>
-            <option>50</option>
-          </select>
-        </label>
-        <div className="actions">
-          <button
-            className="icon-button"
-            aria-label="Previous page"
-            disabled={current === 1}
-            onClick={() => setPage(current - 1)}
-          >
-            <ChevronLeft size={16} />
-          </button>
+      {!simple && filtered.length > 0 && (
+        <div className="pagination">
           <span>
-            {current} / {pages}
+            {(current - 1) * size + 1}–
+            {Math.min(current * size, filtered.length)} of {filtered.length}
           </span>
-          <button
-            className="icon-button"
-            aria-label="Next page"
-            disabled={current === pages}
-            onClick={() => setPage(current + 1)}
-          >
-            <ChevronRight size={16} />
-          </button>
+          <label>
+            Rows{" "}
+            <select
+              aria-label="Rows per page"
+              value={perPage}
+              onChange={(e) => {
+                setPerPage(Number(e.target.value));
+                setPage(1);
+              }}
+            >
+              <option>10</option>
+              <option>25</option>
+              <option>50</option>
+            </select>
+          </label>
+          <div className="actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Previous page"
+              disabled={current === 1}
+              onClick={() => setPage(current - 1)}
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <span>
+              {current} / {pages}
+            </span>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Next page"
+              disabled={current === pages}
+              onClick={() => setPage(current + 1)}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

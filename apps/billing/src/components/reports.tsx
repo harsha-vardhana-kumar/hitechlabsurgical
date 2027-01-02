@@ -13,10 +13,26 @@ import {
   dateRange,
   today,
   money,
+  formatDate,
   validDate,
   type DateRange,
 } from "../domain/dates";
-import { PageHeader, Panel, DataTable, Field, ErrorSummary } from "./ui";
+import { appName, readableDates, stateLabel } from "../domain/display";
+import { integer } from "../domain/money";
+import { statusLabel } from "../domain/status-tone";
+import {
+  PageHeader,
+  Panel,
+  DataTable,
+  Field,
+  ErrorSummary,
+  Badge,
+} from "./ui";
+const reportGroups: [string, ReportKind[]][] = [
+  ["Sales", ["sales", "customers", "products", "tax", "receivables"]],
+  ["Purchases and expenses", ["purchases", "suppliers", "expenses"]],
+  ["Inventory", ["stock", "low-stock", "batches"]],
+];
 export function Reports() {
   const { w } = useWorkspace(),
     [kind, setKind] = useState<ReportKind>("sales"),
@@ -32,10 +48,32 @@ export function Reports() {
       (!to || validDate(to)) &&
       (!from || !to || from <= to),
     report = buildReport(w, kind, from, to);
-  const value = (r: ReportRow, i: number) =>
-    report.columns[i].type === "money"
-      ? money(Number(r.cells[i]))
-      : String(r.cells[i]);
+  // Display only: sorting and the CSV export keep the original values.
+  const value = (r: ReportRow, i: number) => {
+    const column = report.columns[i],
+      cell = r.cells[i];
+    if (column.type === "money") return money(Number(cell));
+    if (["Date", "Due date", "Expiry"].includes(column.title))
+      return formatDate(String(cell));
+    if (column.title === "Place of supply") return stateLabel(String(cell));
+    if (column.title === "Status") return statusLabel(String(cell));
+    return String(cell) || "—";
+  };
+  /** Adds the figures already in the rows. Quantities mix units, so only money is totalled. */
+  const totalRow = (rows: ReportRow[]) =>
+    report.columns.map((c, i) =>
+      c.type === "money"
+        ? money(rows.reduce((n, r) => integer(n + Number(r.cells[i])), 0))
+        : i === 0
+          ? `Total, ${rows.length} ${rows.length === 1 ? "row" : "rows"}`
+          : "",
+    );
+  const hasTotal =
+      report.columns.some((c) => c.type === "money") && report.rows.length > 1,
+    period =
+      from || to
+        ? `${from ? formatDate(from) : "Start"} to ${formatDate(to || today())}`
+        : "All dates";
   function download() {
     const url = URL.createObjectURL(
       new Blob([reportCsv(report)], { type: "text/csv;charset=utf-8" }),
@@ -52,6 +90,7 @@ export function Reports() {
     <>
       <PageHeader
         title="Reports"
+        section={reportNames[kind]}
         eyebrow="Business insights"
         description="Explore sales, purchases, expenses and inventory."
         actions={
@@ -61,11 +100,11 @@ export function Reports() {
               disabled={!valid}
               onClick={() => window.print()}
             >
-              <Printer size={15} />
+              <Printer size={16} aria-hidden />
               Print report
             </button>
             <button disabled={!valid} onClick={download}>
-              <Download size={15} />
+              <Download size={16} aria-hidden />
               Export CSV
             </button>
           </>
@@ -78,10 +117,14 @@ export function Reports() {
               value={kind}
               onChange={(e) => setKind(e.target.value as ReportKind)}
             >
-              {Object.entries(reportNames).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
+              {reportGroups.map(([group, kinds]) => (
+                <optgroup key={group} label={group}>
+                  {kinds.map((key) => (
+                    <option key={key} value={key}>
+                      {reportNames[key]}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </Field>
@@ -132,35 +175,54 @@ export function Reports() {
             : "Enter a valid date range. The start date must not follow the end date."
         }
       />
-      <Panel title={reportNames[kind]} className="no-print">
-        <p className="report-note">{report.note}</p>
+      <Panel
+        title={reportNames[kind]}
+        className="no-print"
+        action={valid && <span className="muted">{period}</span>}
+      >
+        <p className="report-note">{readableDates(report.note)}</p>
         {valid && (
           <DataTable<ReportRow>
             key={kind}
             rows={report.rows}
-            search={(r) => r.cells.join(" ")}
+            search={(r) =>
+              [...r.cells, ...r.cells.map((_, i) => value(r, i))].join(" ")
+            }
+            empty={{
+              title: "Nothing to report for this period",
+              detail: "Choose a longer period or All dates.",
+            }}
+            totals={hasTotal ? totalRow : undefined}
             columns={report.columns.map((c, i) => ({
               key: String(i),
               title: c.title,
               value: (r) => r.cells[i],
-              render: (r) => value(r, i),
+              render: (r) =>
+                c.title === "Status" ? (
+                  <Badge>{r.cells[i]}</Badge>
+                ) : (
+                  value(r, i)
+                ),
+              primary: i === (kind === "receivables" ? 1 : 0),
               align: c.type ? ("right" as const) : undefined,
             }))}
           />
         )}
       </Panel>
       <div className="print-report">
-        <p>Hitech Life Science & Surgicals · DEMO WORKSPACE</p>
-        <h2>{reportNames[kind]}</h2>
         <p>
-          {from || "All dates"} — {to || today()}
+          <strong>{appName}</strong>
         </p>
-        <p>{report.note}</p>
+        <h2>{reportNames[kind]}</h2>
+        <p>{period}</p>
+        <p>{readableDates(report.note)}</p>
         <table>
           <thead>
             <tr>
               {report.columns.map((c) => (
-                <th key={c.title}>{c.title}</th>
+                <th key={c.title} className={c.type && "right"}>
+                  {c.title}
+                </th>
               ))}
             </tr>
           </thead>
@@ -168,11 +230,24 @@ export function Reports() {
             {report.rows.map((r) => (
               <tr key={r.id}>
                 {r.cells.map((_, i) => (
-                  <td key={i}>{value(r, i)}</td>
+                  <td key={i} className={report.columns[i].type && "right"}>
+                    {value(r, i)}
+                  </td>
                 ))}
               </tr>
             ))}
           </tbody>
+          {hasTotal && (
+            <tfoot>
+              <tr>
+                {totalRow(report.rows).map((cell, i) => (
+                  <td key={i} className={report.columns[i].type && "right"}>
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </>

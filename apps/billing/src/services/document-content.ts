@@ -1,6 +1,12 @@
 import type { BillingDocument, Workspace } from "../domain/types";
 import { credited, outstanding, paid, totals } from "../domain/selectors";
-import { money } from "../domain/dates";
+import { formatDate, money } from "../domain/dates";
+import {
+  documentLogo,
+  isReturnKind,
+  originalReference,
+  stateLabel,
+} from "../domain/display";
 export function documentContent(w: Workspace, d: BillingDocument) {
   const business = d.businessSnapshot || w.settings,
     party = d.partySnapshot || w.parties.find((p) => p.id === d.partyId),
@@ -36,6 +42,29 @@ export function documentContent(w: Workspace, d: BillingDocument) {
   ];
   return {
     business,
+    logo: documentLogo(business.logo),
+    partyHeading: d.kind.startsWith("purchase") ? "Supplier" : "Bill to",
+    dates: [
+      `Date: ${formatDate(d.date)}`,
+      // A credit note or return settles an existing balance, so it has no due date to print.
+      d.dueDate && !isReturnKind(d.kind)
+        ? `${d.kind === "quotation" ? "Valid until" : "Due date"}: ${formatDate(d.dueDate)}`
+        : "",
+    ].filter(Boolean),
+    details: [
+      originalReference(w, d),
+      d.placeOfSupply ? `Place of supply: ${stateLabel(d.placeOfSupply)}` : "",
+      d.reference ? `Reference: ${d.reference}` : "",
+      d.paymentTerms && !isReturnKind(d.kind)
+        ? `Payment terms: ${d.paymentTerms}`
+        : "",
+      d.salesperson ? `Salesperson: ${d.salesperson}` : "",
+      d.deliveryReference ? `Delivery: ${d.deliveryReference}` : "",
+    ].filter(Boolean),
+    shipTo:
+      d.shippingAddress && d.shippingAddress !== d.billingAddress
+        ? d.shippingAddress
+        : "",
     party,
     total,
     summary,

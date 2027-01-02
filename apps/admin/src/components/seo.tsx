@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { ArrowRight } from "lucide-react";
 import type { Seo as SeoType } from "@hitech/types/admin";
 import { useWorkspace } from "./provider";
 import {
@@ -46,29 +47,52 @@ function SeoManager({ kind }: { kind: "product" | "page" }) {
           seo: p.seo,
           revision: p.revision,
         }));
+  const views = [
+    { id: "all", label: "All metadata", rows },
+    {
+      id: "description",
+      label: "Missing description",
+      rows: rows.filter((r) => !r.seo.description),
+    },
+    {
+      id: "title",
+      label: "Missing title",
+      rows: rows.filter((r) => !r.seo.title),
+    },
+  ];
+  const noun = kind === "product" ? "products" : "pages";
   return (
     <>
       <PageHeader
         title={kind === "product" ? "Product SEO" : "Page metadata"}
         description="Make each page easy to understand in search results and social previews."
       />
+      <div className="tabs" role="group" aria-label="Filter by completeness">
+        {views.map((v) => (
+          <button
+            type="button"
+            key={v.id}
+            aria-pressed={filter === v.id}
+            className={filter === v.id ? "active" : ""}
+            onClick={() => setFilter(v.id)}
+          >
+            {v.label}
+            <span
+              className={v.id !== "all" && v.rows.length ? "needs-work" : ""}
+            >
+              {v.rows.length}
+            </span>
+          </button>
+        ))}
+      </div>
       <Panel>
         <DataTable
-          rows={rows.filter(
-            (r) => filter === "all" || !r.seo.title || !r.seo.description,
-          )}
+          rows={views.find((v) => v.id === filter)!.rows}
+          total={rows.length}
+          noun={noun}
+          onClearFilters={() => setFilter("all")}
           search={(r) =>
             `${r.name} ${r.path} ${r.seo.title} ${r.seo.description}`
-          }
-          toolbar={
-            <select
-              aria-label="SEO completeness filter"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="all">All metadata</option>
-              <option value="missing">Missing metadata</option>
-            </select>
           }
           columns={[
             {
@@ -86,19 +110,20 @@ function SeoManager({ kind }: { kind: "product" | "page" }) {
             {
               key: "title",
               title: "Meta title",
-              value: (r) => r.seo.title || "Not set",
+              value: (r) => r.seo.title,
+              render: (r) =>
+                r.seo.title || <Status value="Missing title" />,
             },
             {
               key: "description",
               title: "Description",
               value: (r) => r.seo.description.length,
-              render: (r) => (
-                <span className={r.seo.description ? "" : "review-label"}>
-                  {r.seo.description
-                    ? `${r.seo.description.length} characters`
-                    : "Missing description"}
-                </span>
-              ),
+              render: (r) =>
+                r.seo.description ? (
+                  `${r.seo.description.length} characters`
+                ) : (
+                  <Status value="Missing description" />
+                ),
             },
             {
               key: "robots",
@@ -111,10 +136,17 @@ function SeoManager({ kind }: { kind: "product" | "page" }) {
             {
               key: "edit",
               title: "Actions",
+              sortable: false,
               value: (r) => r.id,
               render: (r) => (
-                <button className="text-link" onClick={() => setEditing(r)}>
-                  Edit metadata →
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => setEditing(r)}
+                >
+                  Edit metadata
+                  <span className="sr-only"> for {r.name}</span>
+                  <ArrowRight size={16} />
                 </button>
               ),
             },
@@ -154,7 +186,9 @@ function SeoEditor({
       !(await confirm({
         title: "Discard metadata edits?",
         message: "Your unsaved SEO changes will be discarded.",
-        label: "Discard changes",
+        confirmLabel: "Discard changes",
+        cancelLabel: "Keep editing",
+        tone: "danger",
       }))
     )
       return;
@@ -180,7 +214,11 @@ function SeoEditor({
   return (
     <Modal title={`SEO · ${initial.name}`} onClose={() => void close()} wide>
       <ErrorSummary message={error} />
-      <SeoFields value={seo} onChange={setSeo} />
+      <SeoFields
+        value={seo}
+        onChange={setSeo}
+        path={initial.path === "footer" ? "/" : initial.path}
+      />
       <div className="dialog-actions">
         <button className="button secondary" onClick={() => void close()}>
           Cancel

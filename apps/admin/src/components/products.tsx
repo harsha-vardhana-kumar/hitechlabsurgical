@@ -9,7 +9,8 @@ import {
   Copy,
   Archive,
   ArrowLeft,
-  Save,
+  ArrowRight,
+  ArrowUpRight,
   CheckCircle2,
   ImageIcon,
   Trash2,
@@ -26,10 +27,15 @@ import {
   ErrorSummary,
   Modal,
   Empty,
+  FoldPanel,
+  SectionNav,
 } from "./ui";
 import { blankProduct } from "../domain/factories";
 import { MediaImage } from "./media-image";
-import { SeoFields } from "./seo-fields";
+import { MediaPicker, MultiMediaPicker } from "./media-picker";
+import { SaveBar } from "./save-bar";
+import { SeoFields, SeoSummary, isSeoError } from "./seo-fields";
+import { plural } from "../lib/display";
 import { Access } from "./access";
 export default function Products({ id }: { id?: string }) {
   return (
@@ -49,18 +55,24 @@ function ProductList() {
     (p) =>
       (!category || p.categoryId === category) &&
       (filter === "all" ||
-        (filter === "images" && !p.imageId) ||
-        (filter === "seo" && !p.seo.description) ||
-        (filter === "review" && p.needsReview) ||
+        // Same rule as the dashboard: archived products are not open work.
+        (p.status !== "Archived" &&
+          ((filter === "images" && !p.imageId) ||
+            (filter === "seo" && !p.seo.description) ||
+            (filter === "review" && p.needsReview))) ||
         p.status === filter),
   );
   const bulkArchive = async () => {
     if (
       !(await confirm({
-        title: `Archive ${selection.length} products?`,
+        title: `Archive ${plural(selection.length, "product")}?`,
         message:
-          "These products will be removed from the published catalogue. Enquiry history remains available.",
-        label: "Archive selected",
+          selection.length === 1
+            ? "The selected product will be removed from the published catalogue. Enquiry history remains available."
+            : "These products will be removed from the published catalogue. Enquiry history remains available.",
+        confirmLabel: "Archive selected",
+        cancelLabel: selection.length === 1 ? "Keep product" : "Keep products",
+        tone: "danger",
       }))
     )
       return;
@@ -80,7 +92,7 @@ function ProductList() {
         }
       }
       setSelection([]);
-      notify(`${done} products archived.`);
+      notify(`${plural(done, "product")} archived.`);
     } catch (e) {
       setError(
         `${done} archived. ${e instanceof Error ? e.message : "Please retry."}`,
@@ -91,18 +103,20 @@ function ProductList() {
     <>
       <PageHeader
         title="Products"
-        description="Your public catalogue. Descriptions, images and visibility, kept separate from billing."
+        description="Your public catalogue: descriptions, images and visibility, kept separate from billing."
         actions={
           <Link className="button" href="/products/new">
-            <Plus size={17} />
+            <Plus size={16} />
             Add product
           </Link>
         }
       />
-      <div className="tabs">
+      <div className="tabs" role="group" aria-label="Filter by status">
         {["all", "Draft", "Review", "Published", "Archived"].map((v) => (
           <button
             key={v}
+            type="button"
+            aria-pressed={filter === v}
             className={filter === v ? "active" : ""}
             onClick={() => setFilter(v)}
           >
@@ -121,10 +135,10 @@ function ProductList() {
           <strong>{selection.length} selected</strong>
           {allowed("products.publish") && (
             <button
-              className="button small secondary"
+              className="button small danger-outline"
               onClick={() => void bulkArchive()}
             >
-              <Archive size={14} />
+              <Archive size={16} />
               Archive selected
             </button>
           )}
@@ -136,6 +150,13 @@ function ProductList() {
       <Panel>
         <DataTable
           rows={rows}
+          total={w.products.length}
+          noun="products"
+          emptyDescription="Add the first product to start the catalogue."
+          onClearFilters={() => {
+            setFilter("all");
+            setCategory("");
+          }}
           search={(p) =>
             `${p.name} ${p.slug} ${p.sku} ${p.brand} ${p.keywords.join(" ")}`
           }
@@ -218,15 +239,15 @@ function ProductList() {
                     : "Image needed",
               render: (p) =>
                 p.needsReview ? (
-                  <span className="review-label">Needs verification</span>
+                  <Status value="Needs verification" />
                 ) : p.imageId ? (
                   <span className="muted inline">
-                    <CheckCircle2 size={14} />
+                    <CheckCircle2 size={16} />
                     Image added
                   </span>
                 ) : (
                   <span className="muted inline">
-                    <ImageIcon size={14} />
+                    <ImageIcon size={16} />
                     Image needed
                   </span>
                 ),
@@ -235,17 +256,19 @@ function ProductList() {
             {
               key: "edit",
               title: "Actions",
+              sortable: false,
               value: (p) => p.id,
               render: (p) => (
                 <Link className="text-link" href={`/products/${p.id}`}>
-                  Edit details →
+                  Edit details <ArrowRight size={16} />
                 </Link>
               ),
             },
           ]}
           emptyAction={
-            <Link href="/products/new" className="button small">
-              Create product
+            <Link href="/products/new" className="button">
+              <Plus size={16} />
+              Add product
             </Link>
           }
         />
@@ -264,8 +287,14 @@ function ProductEditor({ id }: { id: string }) {
   return initial ? (
     <ProductForm key={initial.id} initial={initial} id={id} />
   ) : (
-    <Empty title="Product not found">
-      <Link href="/products">Return to products</Link>
+    <Empty
+      page
+      title="Product not found"
+      description="It may have been removed, or the address is incomplete."
+    >
+      <Link className="button secondary" href="/products">
+        Return to products
+      </Link>
     </Empty>
   );
 }
@@ -274,7 +303,13 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
   const { value: p, setValue, dirty, clean } = useDraft(initial);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
+  const [seoOpen, setSeoOpen] = useState(false);
   const router = useRouter();
+  const fail = (e: unknown, fallback: string) => {
+    const message = e instanceof Error ? e.message : fallback;
+    if (isSeoError(message)) setSeoOpen(true);
+    setError(message);
+  };
   const saved = w.products.find((x) => x.id === p.id);
   const set = <K extends keyof AdminProduct>(key: K, v: AdminProduct[K]) =>
     setValue({ ...p, [key]: v });
@@ -290,7 +325,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
       notify("Product draft saved. Published content is unchanged.");
       if (id === "new") router.replace(`/products/${savedId}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save this product.");
+      fail(e, "Could not save this product.");
     }
   };
   const action = async (
@@ -314,7 +349,10 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
             : "Unpublish this product?",
         message:
           "The product will be removed from the published catalogue. Historical enquiry references are retained.",
-        label: kind === "archive" ? "Archive product" : "Unpublish product",
+        confirmLabel:
+          kind === "archive" ? "Archive product" : "Unpublish product",
+        cancelLabel: kind === "archive" ? "Keep product" : "Keep published",
+        tone: "danger",
       }))
     )
       return;
@@ -345,68 +383,76 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                 : "Draft",
         });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Action failed.");
+      fail(e, "Action failed.");
     }
   };
   return (
     <>
       <Link className="back-link" href="/products">
-        <ArrowLeft size={15} />
+        <ArrowLeft size={16} />
         All products
       </Link>
       <PageHeader
         title={id === "new" ? "Add a product" : p.name}
         description="Prepare the public details, then preview and publish when ready."
         actions={
-          <>
-            <button
-              className="button secondary"
-              onClick={() => setPreview(true)}
-            >
-              <Eye size={16} />
-              Preview
-            </button>
-            <button
-              className="button secondary"
-              disabled={busy}
-              onClick={() => void save()}
-            >
-              <Save size={16} />
-              Save draft
-            </button>
-            {allowed("products.publish") && (
-              <button
-                className="button"
-                disabled={busy || dirty || !saved}
-                onClick={() => void action("publish")}
-              >
-                <CloudUpload size={16} />
-                Publish
-              </button>
-            )}
-          </>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setPreview(true)}
+          >
+            <Eye size={16} />
+            Preview
+          </button>
         }
       />
       <ErrorSummary message={error} />
       <div className="editor-status">
         <Status value={saved?.status || "Draft"} />
-        {dirty && <span className="unsaved-dot">Unsaved changes</span>}
         {saved?.published && (
           <span className="inline">
-            <CheckCircle2 size={14} />A published snapshot is retained
+            <CheckCircle2 size={16} />A published snapshot is retained
           </span>
         )}
         <span>Demo publishing only</span>
       </div>
+      <SectionNav
+        label="Product sections"
+        items={[
+          { id: "product-details", label: "Details" },
+          { id: "product-images", label: "Images" },
+          { id: "product-specifications", label: "Specifications" },
+          {
+            id: "product-search",
+            label: "Search & social",
+            onSelect: () => setSeoOpen(true),
+          },
+          { id: "product-website", label: "Website" },
+          { id: "product-verification", label: "Verification" },
+          { id: "product-notes", label: "Internal notes" },
+        ]}
+      />
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
+        onInvalidCapture={(e) => {
+          // A folded field cannot show the browser's message, so unfold it and check again.
+          const form = e.currentTarget;
+          if (
+            !seoOpen &&
+            e.target instanceof Element &&
+            e.target.closest("#product-search")
+          ) {
+            setSeoOpen(true);
+            requestAnimationFrame(() => form.reportValidity());
+          }
+        }}
       >
         <div className="editor-grid">
           <div className="editor-main">
-            <Panel title="Product information">
+            <Panel title="Product information" id="product-details">
               <div className="form-grid">
                 <Field label="Product name *" wide>
                   <input
@@ -486,64 +532,28 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
             </Panel>
             <Panel
               title="Product images"
+              id="product-images"
               action={
                 <Link className="text-link" href="/media">
-                  Open media library →
+                  Open media library <ArrowRight size={16} />
                 </Link>
               }
             >
-              <div className="image-editor">
-                <div className="image-editor-preview">
-                  <MediaImage id={p.imageId} />
-                </div>
-                <div>
-                  <Field label="Primary product image">
-                    <select
-                      value={p.imageId}
-                      onChange={(e) => set("imageId", e.target.value)}
-                    >
-                      <option value="">Select image</option>
-                      {w.media
-                        .filter((m) => m.type === "image")
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.fileName}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                  <p className="muted small-text">
-                    Upload an approved image in the media library, then select
-                    it here. The bundled artwork is illustrative.
-                  </p>
-                </div>
-              </div>
-              <Field
+              <MediaPicker
+                label="Primary product image"
+                hint="Shown on the product page and catalogue cards. Use an approved photograph; the bundled artwork is illustrative."
+                value={p.imageId}
+                onChange={(id) => set("imageId", id)}
+              />
+              <MultiMediaPicker
                 label="Additional images"
-                hint="Choose up to 12. Hold Ctrl/Command to select multiple."
-                wide
-              >
-                <select
-                  multiple
-                  value={p.additionalImageIds}
-                  onChange={(e) =>
-                    set(
-                      "additionalImageIds",
-                      Array.from(e.target.selectedOptions).map((o) => o.value),
-                    )
-                  }
-                >
-                  {w.media
-                    .filter((m) => m.type === "image" && m.id !== p.imageId)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.fileName}
-                      </option>
-                    ))}
-                </select>
-              </Field>
+                value={p.additionalImageIds}
+                onChange={(ids) => set("additionalImageIds", ids)}
+                max={12}
+                exclude={p.imageId}
+              />
             </Panel>
-            <Panel title="Specifications & identity">
+            <Panel title="Specifications & identity" id="product-specifications">
               <div className="form-grid">
                 {(
                   [
@@ -614,7 +624,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                       )
                     }
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={16} />
                   </button>
                 </div>
               ))}
@@ -628,12 +638,22 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                   ])
                 }
               >
-                <Plus size={14} />
+                <Plus size={16} />
                 Add specification
               </button>
             </Panel>
-            <Panel title="Search & social metadata">
-              <SeoFields value={p.seo} onChange={(s) => set("seo", s)} />
+            <FoldPanel
+              title="Search & social metadata"
+              id="product-search"
+              summary={<SeoSummary value={p.seo} />}
+              open={seoOpen}
+              onToggle={setSeoOpen}
+            >
+              <SeoFields
+                value={p.seo}
+                onChange={(s) => set("seo", s)}
+                path={`/products/${p.slug || "…"}`}
+              />
               <Field
                 label="Search keywords"
                 hint="Separate with commas. Keep terms specific and accurate."
@@ -648,10 +668,10 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                   }
                 />
               </Field>
-            </Panel>
+            </FoldPanel>
           </div>
-          <aside className="editor-aside">
-            <Panel title="Website presentation">
+          <aside className="editor-aside" aria-label="Product status and notes">
+            <Panel title="Website presentation" id="product-website">
               <div className="stack">
                 <label className="check">
                   <input
@@ -684,7 +704,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                 </p>
               </div>
             </Panel>
-            <Panel title="Product verification">
+            <Panel title="Product verification" id="product-verification">
               <div className="stack">
                 <label className="check">
                   <input
@@ -694,7 +714,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                   />
                   Needs spelling / specification review
                 </label>
-                <Field label="Review notes">
+                <Field label="Review notes" hint="Never shown publicly.">
                   <textarea
                     value={p.reviewNotes}
                     onChange={(e) => set("reviewNotes", e.target.value)}
@@ -706,7 +726,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                 </p>
               </div>
             </Panel>
-            <Panel title="Internal notes">
+            <Panel title="Internal notes" id="product-notes">
               <Field
                 label="Private admin notes"
                 hint="Excluded from published content."
@@ -734,7 +754,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                     disabled={busy || dirty}
                     onClick={() => void action("duplicate")}
                   >
-                    <Copy size={15} />
+                    <Copy size={16} />
                     Duplicate product
                   </button>
                   {allowed("products.publish") && (
@@ -755,7 +775,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
                         disabled={busy || dirty}
                         onClick={() => void action("archive")}
                       >
-                        <Archive size={15} />
+                        <Archive size={16} />
                         Archive product
                       </button>
                     </>
@@ -765,15 +785,24 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
             )}
           </aside>
         </div>
-        <div className="form-bottom">
-          <span className="muted">
-            {dirty ? "You have unsaved changes." : "All edits are saved."}
-          </span>
-          <button className="button" disabled={busy} type="submit">
-            <Save size={16} />
-            Save draft
-          </button>
-        </div>
+        <SaveBar
+          dirty={dirty}
+          busy={busy}
+          label="Save draft"
+          savedText={saved ? "All changes saved" : "Not saved yet"}
+        >
+          {allowed("products.publish") && (
+            <button
+              type="button"
+              className={`button ${dirty || !saved ? "secondary" : ""}`}
+              disabled={busy || dirty || !saved}
+              onClick={() => void action("publish")}
+            >
+              <CloudUpload size={16} />
+              Publish
+            </button>
+          )}
+        </SaveBar>
       </form>
       {preview && (
         <ProductPreview product={p} onClose={() => setPreview(false)} />
@@ -781,6 +810,7 @@ function ProductForm({ initial, id }: { initial: AdminProduct; id: string }) {
     </>
   );
 }
+/** Laid out like the public product page, using only fields that are published. */
 export function ProductPreview({
   product: p,
   onClose,
@@ -789,60 +819,75 @@ export function ProductPreview({
   onClose: () => void;
 }) {
   const { workspace: w } = useWorkspace();
+  const category = w.categories.find((c) => c.id === p.categoryId)?.name;
+  const image = w.media.find((m) => m.id === p.imageId);
+  const facts = [
+    ["Product reference", p.id],
+    ["Category", category || "Not selected"],
+    ["Brand", p.brand],
+    ["Model", p.model],
+    ["Range", p.subcategory],
+    ["Pack size", p.packSize],
+    ...p.specifications.map((s) => [s.label, s.value]),
+  ].filter(([, value]) => value);
   return (
     <Modal title="Product preview" onClose={onClose} wide>
       <p className="callout">
-        Admin-only preview of the current draft. The live website is unchanged.
+        <Eye size={18} />
+        <span>
+          Preview of the current draft, for admins only. The live website is
+          unchanged.
+        </span>
       </p>
       <div className="product-preview">
-        <div className="preview-image">
-          <MediaImage id={p.imageId} />
+        <div>
+          <div className="preview-image">
+            <MediaImage id={p.imageId} />
+          </div>
+          {image?.source === "bundled" && (
+            <p className="preview-caption">
+              Illustrative category image, not an exact product photograph.
+            </p>
+          )}
         </div>
         <div>
-          <p className="eyebrow">
-            {w.categories.find((c) => c.id === p.categoryId)?.name ||
-              "Select category"}
-          </p>
+          <span className="preview-badge">
+            {category || "Category not selected"}
+          </span>
           <h2>{p.name || "Product name"}</h2>
-          <p>{p.shortDescription || "Add a short description."}</p>
-          <div className="preview-facts">
-            {[
-              ["Brand", p.brand],
-              ["Model", p.model],
-              ["Pack size", p.packSize],
-            ]
-              .filter(([, v]) => v)
-              .map(([k, v]) => (
-                <p key={k}>
-                  <strong>{k}</strong>
-                  {v}
-                </p>
-              ))}
-          </div>
-          <button className="button" disabled>
-            Request a quote · preview
-          </button>
+          <p className="preview-description preserve-lines">
+            {p.description || p.shortDescription || "Add a full description."}
+          </p>
+          <dl className="preview-facts">
+            {facts.map(([label, value], i) => (
+              <div key={i}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <span className="button preview-cta">
+            Request a Quote <ArrowUpRight size={18} />
+          </span>
+          <p className="preview-caption">
+            Shown as visitors see it. It does nothing in this preview.
+          </p>
         </div>
       </div>
-      <p className="preserve-lines">{p.description}</p>
-      {p.specifications.length > 0 && (
-        <dl className="detail-list">
-          {p.specifications.map((s, i) => (
-            <div key={i}>
-              <dt>{s.label}</dt>
-              <dd>{s.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <div className="seo-preview">
-        <span className="section-label">Search preview</span>
-        <small>
-          {p.seo.canonical ||
-            `${w.settings.site.websiteUrl}/products/${p.slug}`}
-        </small>
-        <h3>{p.seo.title || p.name}</h3>
-        <p>{p.seo.description || "SEO description missing."}</p>
+      <div className="preview-extra">
+        <div>
+          <p className="section-label">Catalogue card text</p>
+          <p>{p.shortDescription || "Add a short description."}</p>
+        </div>
+        <div className="seo-preview">
+          <p className="section-label">Search preview · illustrative</p>
+          <small>
+            {p.seo.canonical ||
+              `${w.settings.site.websiteUrl}/products/${p.slug}`}
+          </small>
+          <strong>{p.seo.title || p.name}</strong>
+          <p>{p.seo.description || "Search description missing."}</p>
+        </div>
       </div>
     </Modal>
   );

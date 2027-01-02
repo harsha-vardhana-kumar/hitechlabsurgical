@@ -7,7 +7,7 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowLeft,
-  Save,
+  ArrowRight,
   CloudUpload,
   Trash2,
 } from "lucide-react";
@@ -23,9 +23,12 @@ import {
   ErrorSummary,
   Modal,
   Empty,
+  FoldPanel,
 } from "./ui";
 import { blankCategory } from "../domain/factories";
-import { SeoFields } from "./seo-fields";
+import { MediaPicker } from "./media-picker";
+import { SaveBar } from "./save-bar";
+import { SeoFields, SeoSummary, isSeoError } from "./seo-fields";
 import { Access } from "./access";
 export default function Categories({ id }: { id?: string }) {
   return (
@@ -72,6 +75,14 @@ function CategoryList() {
         <DataTable
           initialSort="order"
           rows={w.categories}
+          noun="categories"
+          emptyDescription="Categories group products on the public website."
+          emptyAction={
+            <Link className="button" href="/categories/new">
+              <Plus size={16} />
+              Add category
+            </Link>
+          }
           search={(c) => `${c.name} ${c.slug} ${c.description}`}
           columns={[
             {
@@ -119,7 +130,7 @@ function CategoryList() {
                     className="icon-button"
                     onClick={() => void move(c, -1)}
                   >
-                    <ArrowUp size={14} />
+                    <ArrowUp size={16} />
                   </button>
                   <span>{c.sortOrder}</span>
                   <button
@@ -128,7 +139,7 @@ function CategoryList() {
                     className="icon-button"
                     onClick={() => void move(c, 1)}
                   >
-                    <ArrowDown size={14} />
+                    <ArrowDown size={16} />
                   </button>
                 </div>
               ),
@@ -136,10 +147,11 @@ function CategoryList() {
             {
               key: "edit",
               title: "Actions",
+              sortable: false,
               value: (c) => c.id,
               render: (c) => (
                 <Link className="text-link" href={`/categories/${c.id}`}>
-                  Edit details →
+                  Edit details <ArrowRight size={16} />
                 </Link>
               ),
             },
@@ -157,7 +169,15 @@ function CategoryEditor({ id }: { id: string }) {
   return initial ? (
     <CategoryForm initial={initial} isNew={id === "new"} />
   ) : (
-    <Empty title="Category not found" />
+    <Empty
+      page
+      title="Category not found"
+      description="It may have been deleted, or the address is incomplete."
+    >
+      <Link className="button secondary" href="/categories">
+        Return to categories
+      </Link>
+    </Empty>
   );
 }
 function CategoryForm({
@@ -172,12 +192,18 @@ function CategoryForm({
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [reassign, setReassign] = useState("");
+  const [seoOpen, setSeoOpen] = useState(false);
   const router = useRouter();
   const saved = w.categories.find((x) => x.id === c.id);
   const set = <K extends keyof AdminCategory>(
     key: K,
     value: AdminCategory[K],
   ) => setValue({ ...c, [key]: value });
+  const fail = (e: unknown, fallback: string) => {
+    const message = e instanceof Error ? e.message : fallback;
+    if (isSeoError(message)) setSeoOpen(true);
+    setError(message);
+  };
   const save = async () => {
     setError("");
     try {
@@ -190,7 +216,7 @@ function CategoryForm({
       notify("Category draft saved.");
       if (isNew) router.replace(`/categories/${c.id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed.");
+      fail(e, "Save failed.");
     }
   };
   const publish = async () => {
@@ -201,8 +227,10 @@ function CategoryForm({
           !(await confirm({
             title: "Unpublish category?",
             message:
-              "The category will be removed from the published catalogue.",
-            label: "Unpublish category",
+              "The category will be removed from the published demo catalogue.",
+            confirmLabel: "Unpublish category",
+            cancelLabel: "Keep published",
+            tone: "danger",
           }))
         )
           return;
@@ -223,7 +251,7 @@ function CategoryForm({
         notify("Category published.");
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Publish failed.");
+      fail(e, "Publish failed.");
     }
   };
   const remove = async () => {
@@ -246,34 +274,12 @@ function CategoryForm({
   return (
     <>
       <Link className="back-link" href="/categories">
-        <ArrowLeft size={15} />
+        <ArrowLeft size={16} />
         All categories
       </Link>
       <PageHeader
         title={isNew ? "Add category" : c.name}
         description="Changes stay in draft until you publish this category."
-        actions={
-          <>
-            <button
-              className="button secondary"
-              disabled={busy}
-              onClick={() => void save()}
-            >
-              <Save size={16} />
-              Save draft
-            </button>
-            {allowed("products.publish") && (
-              <button
-                className="button"
-                disabled={!saved || dirty || busy}
-                onClick={() => void publish()}
-              >
-                <CloudUpload size={16} />
-                {c.active ? "Publish category" : "Unpublish category"}
-              </button>
-            )}
-          </>
-        }
       />
       <ErrorSummary message={error} />
       <div className="editor-grid">
@@ -306,22 +312,17 @@ function CategoryForm({
                   onChange={(e) => set("description", e.target.value)}
                 />
               </Field>
-              <Field label="Image">
-                <select
+              <div className="wide">
+                <MediaPicker
+                  label="Category image"
                   value={c.imageId}
-                  onChange={(e) => set("imageId", e.target.value)}
-                >
-                  <option value="">No image</option>
-                  {w.media
-                    .filter((m) => m.type === "image")
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.fileName}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-              <Field label="Display order">
+                  onChange={(id) => set("imageId", id)}
+                />
+              </div>
+              <Field
+                label="Display order"
+                hint="Lower numbers appear first."
+              >
                 <input
                   type="number"
                   min={0}
@@ -329,7 +330,7 @@ function CategoryForm({
                   onChange={(e) => set("sortOrder", Number(e.target.value))}
                 />
               </Field>
-              <label className="check">
+              <label className="check align-control">
                 <input
                   type="checkbox"
                   checked={c.active}
@@ -339,11 +340,20 @@ function CategoryForm({
               </label>
             </div>
           </Panel>
-          <Panel title="Category SEO">
-            <SeoFields value={c.seo} onChange={(seo) => set("seo", seo)} />
-          </Panel>
+          <FoldPanel
+            title="Search & social metadata"
+            summary={<SeoSummary value={c.seo} />}
+            open={seoOpen}
+            onToggle={setSeoOpen}
+          >
+            <SeoFields
+              value={c.seo}
+              onChange={(seo) => set("seo", seo)}
+              path={`/products?category=${c.slug || "…"}`}
+            />
+          </FoldPanel>
         </div>
-        <aside>
+        <aside className="editor-aside" aria-label="Publishing and removal">
           <Panel title="Publishing">
             <p className="small-text muted">
               A category must be active and published before new products can be
@@ -351,7 +361,9 @@ function CategoryForm({
             </p>
             <div className="editor-status">
               <Status value={saved?.published ? "Published" : "Draft"} />
-              {dirty && <span>Unsaved changes</span>}
+              {saved?.published && saved.revision !== saved.publishedRevision && (
+                <span>Newer draft not published</span>
+              )}
             </div>
           </Panel>
           {saved && (
@@ -366,15 +378,34 @@ function CategoryForm({
                 disabled={dirty}
                 onClick={() => setDeleting(true)}
               >
-                <Trash2 size={15} />
+                <Trash2 size={16} />
                 Delete category
               </button>
             </Panel>
           )}
         </aside>
       </div>
+      <SaveBar
+        dirty={dirty}
+        busy={busy}
+        label="Save draft"
+        savedText={saved ? "All changes saved" : "Not saved yet"}
+        onSave={() => void save()}
+      >
+        {allowed("products.publish") && (
+          <button
+            type="button"
+            className={`button ${dirty || !saved ? "secondary" : ""}`}
+            disabled={!saved || dirty || busy}
+            onClick={() => void publish()}
+          >
+            <CloudUpload size={16} />
+            {c.active ? "Publish category" : "Unpublish category"}
+          </button>
+        )}
+      </SaveBar>
       {deleting && (
-        <Modal title="Delete category" onClose={() => setDeleting(false)}>
+        <Modal title="Delete this category?" onClose={() => setDeleting(false)}>
           <p>
             All draft and published references to <strong>{c.name}</strong> must
             move to another active, published category.
@@ -399,14 +430,14 @@ function CategoryForm({
               className="button secondary"
               onClick={() => setDeleting(false)}
             >
-              Cancel
+              Keep category
             </button>
             <button
               className="button danger"
               disabled={busy}
               onClick={() => void remove()}
             >
-              Delete & reassign
+              {reassign ? "Delete and reassign" : "Delete category"}
             </button>
           </div>
         </Modal>

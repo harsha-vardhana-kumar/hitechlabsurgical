@@ -4,16 +4,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { Expense, ProductBatch } from "../domain/types";
 import { documentPaths } from "../domain/types";
-import { money, today, formatDate } from "../domain/dates";
+import { dateRange, money, today, formatDate } from "../domain/dates";
+import { categoryLabel, expiryLabel } from "../domain/display";
+import { statusLabel } from "../domain/status-tone";
 import {
   availableStock,
   stock,
   batchStatus,
   outstanding,
+  status,
 } from "../domain/selectors";
 import {
 } from "../services/commands";
-import { RecordForm, options } from "./forms";
+import { RecordForm, options, statusOptions } from "./forms";
 import { useWorkspace } from "./provider";
 import { MovementTable } from "./records";
 import {
@@ -23,6 +26,8 @@ import {
   DataTable,
   Badge,
   Empty,
+  Missing,
+  RowMenu,
   DetailGrid,
 } from "./ui";
 export function Payments({
@@ -57,34 +62,72 @@ export function Payments({
             </Link>
           }
         />
-        <Panel title="Payment details">
-          <div className="padded">
-            <label className="field">
-              <span>
-                {direction === "received" ? "Invoice" : "Purchase bill"}
-              </span>
-              <select
-                aria-label="Payment document"
-                value={selected}
-                onChange={(e) => setSelected(e.target.value)}
-              >
-                <option value="">Select an outstanding document…</option>
-                {docs.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.number} ·{" "}
-                    {w.parties.find((p) => p.id === d.partyId)?.name} ·{" "}
-                    {money(outstanding(w, d))}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!docs.length && (
-              <Empty
-                title="No outstanding documents"
-                detail="Finalize an invoice or purchase bill before recording a payment."
-              />
-            )}
-          </div>
+        <Panel
+          title={
+            d
+              ? "Payment details"
+              : direction === "received"
+                ? "Choose the invoice that was paid"
+                : "Choose the bill you paid"
+          }
+          action={
+            d &&
+            docs.length > 1 && (
+              <button className="text-button" onClick={() => setSelected("")}>
+                Choose another
+              </button>
+            )
+          }
+        >
+          {!docs.length && (
+            <Empty
+              title="Nothing is outstanding"
+              detail={`Every finalized ${direction === "received" ? "invoice" : "purchase bill"} is settled. Payments are recorded against a balance.`}
+              action={
+                <Link
+                  className="button secondary"
+                  href={
+                    documentPaths[
+                      direction === "received" ? "invoice" : "purchase-bill"
+                    ]
+                  }
+                >
+                  {direction === "received"
+                    ? "View invoices"
+                    : "View purchase bills"}
+                </Link>
+              }
+            />
+          )}
+          {!!docs.length && (
+            <ul className="pick-list" aria-label="Outstanding documents">
+              {(d ? [d] : docs).map((x) => (
+                <li key={x.id}>
+                  <button
+                    type="button"
+                    aria-pressed={x.id === d?.id}
+                    onClick={() => setSelected(x.id)}
+                  >
+                    <span className="pick-main">
+                      <strong>{x.number}</strong>
+                      <small>
+                        {x.partySnapshot?.name ||
+                          w.parties.find((p) => p.id === x.partyId)?.name}
+                      </small>
+                    </span>
+                    <span className="pick-due">
+                      <Badge>{status(w, x)}</Badge>
+                      {x.dueDate && <small>Due {formatDate(x.dueDate)}</small>}
+                    </span>
+                    <span className="pick-amount">
+                      <strong>{money(outstanding(w, x))}</strong>
+                      <small>outstanding</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {d && (
             <RecordForm
               key={d.id}
@@ -146,8 +189,12 @@ export function Payments({
             .filter((p) => p.direction === direction)
             .toReversed()}
           search={(p) =>
-            `${p.reference} ${p.method} ${w.parties.find((c) => c.id === p.partyId)?.name}`
+            `${w.documents.find((d) => d.id === p.documentId)?.number} ${p.reference} ${p.method} ${w.parties.find((c) => c.id === p.partyId)?.name}`
           }
+          empty={{
+            title: `No payments ${direction} yet`,
+            detail: `Record one against an outstanding ${direction === "received" ? "invoice" : "purchase bill"}.`,
+          }}
           columns={[
             {
               key: "date",
@@ -198,23 +245,34 @@ export function Payments({
             },
             {
               key: "action",
-              title: "Action",
+              title: "Actions",
+              sortable: false,
+              align: "right",
               value: () => "",
               render: (p) =>
                 !p.voided && (
-                  <button
-                    className="text-button danger-text"
-                    onClick={() =>
-                      confirm(
-                        "Void this payment?",
-                        "This restores the document balance and retains the payment in the audit history. It does not reverse any bank transfer.",
-                        () =>
-                          runCommand("voidPayment", p.id),
-                      )
-                    }
+                  <RowMenu
+                    label={`More actions for ${p.reference || "payment"} on ${formatDate(p.date)}`}
                   >
-                    Void payment
-                  </button>
+                    <button
+                      className="text-button danger-text"
+                      onClick={() =>
+                        confirm(
+                          "Void this payment?",
+                          "This restores the document balance and retains the payment in the audit history. It does not reverse any bank transfer.",
+                          () =>
+                            runCommand("voidPayment", p.id),
+                          {
+                            label: "Void payment",
+                            cancelLabel: "Keep payment",
+                            danger: true,
+                          },
+                        )
+                      }
+                    >
+                      Void payment
+                    </button>
+                  </RowMenu>
                 ),
             },
           ]}
@@ -248,11 +306,7 @@ export function Inventory({
             </Link>
           }
         />
-        <Panel>
-          <StockAdjustment
-            onDone={() => router.push("/inventory/adjustments")}
-          />
-        </Panel>
+        <StockAdjustment onDone={() => router.push("/inventory/adjustments")} />
       </>
     );
   if (section === "batches" && (id === "new" || (b && edit)))
@@ -314,7 +368,7 @@ export function Inventory({
                 key: "status",
                 label: "Status",
                 type: "select",
-                options: options(["active", "quarantined"]),
+                options: statusOptions(["active", "quarantined"]),
                 required: true,
               },
               ...(!b
@@ -343,26 +397,50 @@ export function Inventory({
         <PageHeader
           title={b.lot}
           eyebrow="Batch"
+          description={w.products.find((p) => p.id === b.productId)?.name}
           actions={
-            <Link className="button" href={`/inventory/batches/${b.id}/edit`}>
-              Edit batch
-            </Link>
+            <>
+              <Link
+                className="button secondary"
+                href={`/inventory/adjustments/new?product=${b.productId}&batch=${b.id}`}
+              >
+                Adjust stock
+              </Link>
+              <Link className="button" href={`/inventory/batches/${b.id}/edit`}>
+                Edit batch
+              </Link>
+            </>
           }
         />
         <Panel>
           <DetailGrid
             entries={[
-              ["Product", w.products.find((p) => p.id === b.productId)?.name],
-              ["On hand", stock(w, b.productId, b.id) / 1000],
+              [
+                "Product",
+                <Link key="product" href={`/products/${b.productId}`}>
+                  {w.products.find((p) => p.id === b.productId)?.name}
+                </Link>,
+              ],
+              [
+                "On hand",
+                `${stock(w, b.productId, b.id) / 1000} ${w.products.find((p) => p.id === b.productId)?.unit || ""}`,
+              ],
               ["Manufactured", formatDate(b.manufactured)],
               ["Expires", formatDate(b.expires)],
+              ["Days remaining", expiryLabel(b.expires, today())],
+              ["Batch purchase rate", money(b.costPaise)],
+              ["Batch selling rate", money(b.salePaise)],
               ["Status", <Badge key="status">{batchStatus(w, b)}</Badge>],
             ]}
           />
         </Panel>
       </>
     ) : (
-      <Empty title="Batch not found" />
+      <Missing
+        title="Batch not found"
+        href="/inventory/batches"
+        back="Back to batches"
+      />
     );
   const title =
     section === "stock"
@@ -382,7 +460,13 @@ export function Inventory({
         description={
           section === "batches"
             ? `Near-expiry window: ${w.settings.nearExpiryDays} days. Expired and quarantined stock is excluded from availability.`
-            : "Live quantities from the stock movement ledger."
+            : section === "adjustments"
+              ? "Manual corrections, each with its reason and who made it."
+              : section === "movements"
+                ? "Every change to stock, with its source and reason."
+                : section === "low-stock"
+                  ? "Products at or below their reorder level."
+                  : "Live quantities from the stock movement ledger."
         }
         actions={
           <>
@@ -411,6 +495,12 @@ export function Inventory({
             search={(b) =>
               `${b.lot} ${w.products.find((p) => p.id === b.productId)?.name}`
             }
+            filtered={filter !== "all"}
+            empty={{
+              title: "No batches yet",
+              detail:
+                "Turn on batch tracking for a product, then add its first batch here.",
+            }}
             toolbar={
               <select
                 value={filter}
@@ -426,7 +516,7 @@ export function Inventory({
                   "empty",
                 ].map((v) => (
                   <option key={v} value={v}>
-                    {v.replaceAll("-", " ")}
+                    {v === "all" ? "All statuses" : statusLabel(v)}
                   </option>
                 ))}
               </select>
@@ -459,6 +549,12 @@ export function Inventory({
                 render: (b) => formatDate(b.expires),
               },
               {
+                key: "remaining",
+                title: "Days remaining",
+                value: (b) => b.expires,
+                render: (b) => expiryLabel(b.expires, today()) || "—",
+              },
+              {
                 key: "qty",
                 title: "On hand",
                 align: "right",
@@ -481,7 +577,20 @@ export function Inventory({
                 (section !== "low-stock" ||
                   availableStock(w, p.id) <= p.reorderMilli),
             )}
-            search={(p) => `${p.name} ${p.sku} ${p.category}`}
+            search={(p) =>
+              `${p.name} ${p.sku} ${p.category} ${categoryLabel(p.category)}`
+            }
+            empty={
+              section === "low-stock"
+                ? {
+                    title: "Nothing is low on stock",
+                    detail: "Every active product is above its reorder level.",
+                  }
+                : {
+                    title: "No active products yet",
+                    detail: "Add a product to start tracking its stock.",
+                  }
+            }
             columns={[
               {
                 key: "product",
@@ -530,12 +639,15 @@ export function Inventory({
               },
               {
                 key: "action",
-                title: "Action",
+                title: "Actions",
+                sortable: false,
+                align: "right",
                 value: () => "",
-                render: () => (
+                render: (p) => (
                   <Link
-                    href="/inventory/adjustments/new"
+                    href={`/inventory/adjustments/new?product=${p.id}`}
                     className="text-button"
+                    aria-label={`Adjust ${p.name}`}
                   >
                     Adjust
                   </Link>
@@ -550,11 +662,18 @@ export function Inventory({
 }
 function StockAdjustment({ onDone }: { onDone(): void }) {
   const { w, runCommand, confirm } = useWorkspace(),
-    [productId, setProductId] = useState("");
+    params = useSearchParams(),
+    [productId, setProductId] = useState(() =>
+      w.products.some((p) => p.active && p.id === params.get("product"))
+        ? params.get("product")!
+        : "",
+    );
+  const product = w.products.find((p) => p.id === productId),
+    batches = w.batches.filter((b) => b.productId === productId);
   return (
-    <>
+    <Panel>
       <div className="padded">
-        <label className="field">
+        <label className="field narrow-field">
           <span>Product</span>
           <select
             value={productId}
@@ -570,27 +689,52 @@ function StockAdjustment({ onDone }: { onDone(): void }) {
               ))}
           </select>
         </label>
+        {product && (
+          <p className="stock-now">
+            <strong>
+              {stock(w, productId) / 1000} {product.unit}
+            </strong>{" "}
+            on hand, {availableStock(w, productId) / 1000} available
+          </p>
+        )}
       </div>
-      {productId && (
+      {!product && (
+        <Empty
+          title="Choose a product to adjust"
+          detail="Its current stock appears here, then you enter the quantity to add or remove and the reason."
+        />
+      )}
+      {product?.batchTracking && !batches.length && (
+        <Empty
+          title="This product has no batches yet"
+          detail="Its stock is held by batch. Create a batch with an opening quantity instead."
+          action={
+            <Link className="button" href="/inventory/batches/new">
+              Create batch
+            </Link>
+          }
+        />
+      )}
+      {product && (!product.batchTracking || !!batches.length) && (
         <RecordForm
           key={productId}
           initial={{
-            batchId: "",
+            batchId: batches.some((b) => b.id === params.get("batch"))
+              ? params.get("batch")!
+              : "",
             quantityMilli: 0,
             direction: "add",
             reason: "",
           }}
           fields={[
-            ...(w.products.find((p) => p.id === productId)?.batchTracking
+            ...(product.batchTracking
               ? [
                   {
                     key: "batchId" as const,
                     label: "Batch",
                     type: "select" as const,
                     required: true,
-                    options: w.batches
-                      .filter((b) => b.productId === productId)
-                      .map((b) => ({
+                    options: batches.map((b) => ({
                         value: b.id,
                         label: `${b.lot} · ${stock(w, productId, b.id) / 1000} on hand`,
                       })),
@@ -626,17 +770,18 @@ function StockAdjustment({ onDone }: { onDone(): void }) {
               throw new Error("Enter a positive adjustment quantity.");
             confirm(
               "Apply stock adjustment?",
-              `${values.direction === "add" ? "Add" : "Remove"} ${values.quantityMilli / 1000} units. Reason: ${values.reason}`,
+              `${values.direction === "add" ? "Add" : "Remove"} ${values.quantityMilli / 1000} ${product.unit} of ${product.name}. Reason: ${values.reason}`,
               async () => {
                 await runCommand("adjustStock", productId, values.batchId, values.quantityMilli *
                         (values.direction === "remove" ? -1 : 1), values.reason);
                 onDone();
               },
+              { label: "Apply adjustment" },
             );
           }}
         />
       )}
-    </>
+    </Panel>
   );
 }
 export function Expenses({ id, edit }: { id?: string; edit?: boolean }) {
@@ -733,6 +878,7 @@ export function Expenses({ id, edit }: { id?: string; edit?: boolean }) {
                     "The record remains in the audit history. Archived expenses are excluded from reports.",
                     () =>
                       runCommand("saveExpense", { ...e, archived: !e.archived }),
+                    { label: e.archived ? "Restore expense" : "Archive expense" },
                   )
                 }
               >
@@ -752,14 +898,30 @@ export function Expenses({ id, edit }: { id?: string; edit?: boolean }) {
               ["Reference", e.reference],
               ["Receipt reference", e.attachmentName],
               ["Notes", e.notes],
-              ["Status", e.archived ? "Archived" : "Active"],
+              [
+                "Status",
+                <Badge key="status">{e.archived ? "archived" : "active"}</Badge>,
+              ],
             ]}
           />
         </Panel>
       </>
     ) : (
-      <Empty title="Expense not found" />
+      <Missing
+        title="Expense not found"
+        href="/expenses"
+        back="Back to expenses"
+      />
     );
+  // Plain sums of recorded amounts, using the same periods and total as the overview.
+  const date = today(),
+    recorded = w.expenses.filter((e) => !e.archived),
+    spent = (range: "month" | "financial-year") => {
+      const [from, to] = dateRange(range, date, w.settings.financialYearStart);
+      return recorded
+        .filter((e) => e.date >= from && e.date <= to)
+        .reduce((n, e) => n + e.amountPaise + e.taxPaise, 0);
+    };
   return (
     <>
       <PageHeader
@@ -768,8 +930,27 @@ export function Expenses({ id, edit }: { id?: string; edit?: boolean }) {
         description="Keep track of business spending."
         actions={<NewLink href="/expenses/new">New expense</NewLink>}
       />
+      <div className="summary-cards">
+        <Panel>
+          <small>This month</small>
+          <strong>{money(spent("month"))}</strong>
+        </Panel>
+        <Panel>
+          <small>This financial year</small>
+          <strong>{money(spent("financial-year"))}</strong>
+        </Panel>
+        <Panel>
+          <small>Active records</small>
+          <strong>{recorded.length}</strong>
+        </Panel>
+      </div>
       <Panel>
         <DataTable
+          filtered={category !== "all"}
+          empty={{
+            title: "No expenses yet",
+            detail: "Record rent, transport, utilities and other spending here.",
+          }}
           rows={w.expenses
             .filter((e) => category === "all" || e.category === category)
             .toReversed()}

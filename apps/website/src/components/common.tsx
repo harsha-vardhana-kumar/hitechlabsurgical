@@ -8,7 +8,7 @@ export function QuoteCta({heading,description}:{heading?:string;description?:str
 }
 
 export function Breadcrumbs({ items }: { items: { label: string; href?: string }[] }) {
-  return <nav aria-label="Breadcrumb" className="breadcrumbs"><ol><li><Link href="/">Home</Link></li>{items.map((item, i) => <li key={`${item.label}-${i}`}><ChevronRight size={14} aria-hidden="true" />{item.href ? <Link href={item.href}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}</li>)}</ol></nav>;
+  return <nav aria-label="Breadcrumb" className="breadcrumbs"><ol><li><Link href="/">Home</Link></li>{items.map((item, i) => <li key={`${item.label}-${i}`}><ChevronRight size={16} aria-hidden="true" />{item.href ? <Link href={item.href}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}</li>)}</ol></nav>;
 }
 
 export function PageIntro({ eyebrow, title, children }: { eyebrow: string; title: string; children: ReactNode }) {
@@ -16,7 +16,7 @@ export function PageIntro({ eyebrow, title, children }: { eyebrow: string; title
 }
 
 export function TextLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Link className="text-link" href={href}>{children}<ArrowRight size={17} aria-hidden="true" /></Link>;
+  return <Link className="text-link" href={href}>{children}<ArrowRight size={18} aria-hidden="true" /></Link>;
 }
 
 export function WhatsAppLink({number=company.whatsapp}:{number?:string}={}) {

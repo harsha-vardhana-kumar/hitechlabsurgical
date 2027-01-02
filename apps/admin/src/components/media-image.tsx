@@ -48,8 +48,8 @@ export function MediaImage({
     />
   ) : (
     <div className={`image-placeholder ${className}`}>
-      <ImageIcon size={24} />
-      <span>No image</span>
+      <ImageIcon size={20} />
+      <span>{id && !m ? "Image unavailable" : "No image"}</span>
     </div>
   );
 }

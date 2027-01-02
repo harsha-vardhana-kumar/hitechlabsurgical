@@ -1,7 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { CloudUpload, CheckCircle2, Download, History } from "lucide-react";
+import {
+  ArrowRight,
+  CloudUpload,
+  CheckCircle2,
+  Download,
+  History,
+} from "lucide-react";
+import type { Permission } from "@hitech/types/admin";
 import { humanDate } from "@hitech/utils";
 import { useWorkspace } from "./provider";
 import {
@@ -12,8 +19,15 @@ import {
   ErrorSummary,
   Empty,
 } from "./ui";
-import { unpublished, publishedSite } from "../domain/projections";
+import { publishedSite } from "../domain/projections";
 import { Access } from "./access";
+import { routePermission } from "../lib/navigation";
+import {
+  describeActivity,
+  describeDetails,
+  groupPending,
+  type PendingRecord,
+} from "../lib/display";
 export default function System({
   section,
 }: {
@@ -39,8 +53,13 @@ function Activity() {
           initialSort="time"
           initialDescending
           rows={w.activity.filter((a) => !filter || a.entity === filter)}
+          total={w.activity.length}
+          noun="activity entries"
+          emptyTitle="Nothing recorded yet"
+          emptyDescription="Saving, publishing and uploading are recorded here automatically."
+          onClearFilters={() => setFilter("")}
           search={(a) =>
-            `${a.actor} ${a.action} ${a.entity} ${a.entityId} ${JSON.stringify(a.metadata)}`
+            `${describeActivity(w, a)} ${describeDetails(a.metadata)} ${a.actor} ${a.action} ${a.entity} ${a.entityId}`
           }
           toolbar={
             <select
@@ -48,7 +67,7 @@ function Activity() {
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              <option value="">All entities</option>
+              <option value="">All record types</option>
               {[...new Set(w.activity.map((a) => a.entity))].map((v) => (
                 <option key={v}>{v}</option>
               ))}
@@ -56,46 +75,44 @@ function Activity() {
           }
           columns={[
             {
-              key: "time",
-              title: "Timestamp",
+              key: "action",
+              title: "Activity",
               primary: true,
+              value: (a) => describeActivity(w, a),
+              render: (a) => (
+                <div className="record-name">
+                  <strong>{describeActivity(w, a)}</strong>
+                  {a.entityId !== "settings" && (
+                    <small>Reference {a.entityId}</small>
+                  )}
+                </div>
+              ),
+            },
+            { key: "actor", title: "By", value: (a) => a.actor },
+            {
+              key: "time",
+              title: "When",
               value: (a) => a.timestamp,
               render: (a) => (
                 <div className="record-name">
-                  <strong>{humanDate(a.timestamp)}</strong>
+                  <span>{humanDate(a.timestamp)}</span>
                   <small>
                     {new Date(a.timestamp).toLocaleTimeString("en-IN", {
                       timeZone: "Asia/Kolkata",
+                      hour: "numeric",
+                      minute: "2-digit",
                     })}{" "}
                     IST
                   </small>
                 </div>
               ),
             },
-            { key: "actor", title: "Actor", value: (a) => a.actor },
-            { key: "action", title: "Action", value: (a) => a.action },
-            {
-              key: "entity",
-              title: "Entity",
-              value: (a) => a.entity,
-              render: (a) => (
-                <div className="record-name">
-                  <strong>{a.entity}</strong>
-                  <small>{a.entityId}</small>
-                </div>
-              ),
-            },
+            { key: "entity", title: "Record type", value: (a) => a.entity },
             {
               key: "metadata",
-              title: "Metadata",
-              value: (a) => JSON.stringify(a.metadata),
-              render: (a) => (
-                <span className="small-text">
-                  {Object.entries(a.metadata)
-                    .map(([k, v]) => `${k}: ${v}`)
-                    .join(" · ") || "—"}
-                </span>
-              ),
+              title: "Details",
+              value: (a) => describeDetails(a.metadata),
+              render: (a) => describeDetails(a.metadata) || "No further details",
             },
           ]}
         />
@@ -106,12 +123,39 @@ function Activity() {
     </>
   );
 }
+const publicLabels: Record<string, string> = {
+  tradeName: "Trade name",
+  website: "Website",
+  addressLine1: "Address line 1",
+  addressLine2: "Address line 2",
+  city: "City",
+  district: "District",
+  pincode: "Pincode",
+  phone1: "Phone 1",
+  phone2: "Phone 2",
+  email: "Email",
+  whatsapp: "WhatsApp",
+};
 function Publishing() {
   const { workspace: w, run, allowed, notify, busy } = useWorkspace();
   const [error, setError] = useState("");
   const [download, setDownload] = useState("");
-  const pending = unpublished(w);
+  const groups = groupPending(w);
+  const pending = groups.reduce((sum, g) => sum + g.rows.length, 0);
   const snapshot = publishedSite(w);
+  const published: Record<string, number> = {
+    Settings: snapshot.settings ? 1 : 0,
+    Category: snapshot.categories.length,
+    Content: snapshot.pages.length,
+    Product: snapshot.products.length,
+  };
+  // The same permissions the publish commands check.
+  const mayPublish = (type: string) =>
+    allowed(
+      (type === "Settings"
+        ? "settings.manage"
+        : "products.publish") satisfies Permission,
+    );
   const publish = async (type: string, id: string) => {
     setError("");
     try {
@@ -165,10 +209,8 @@ function Publishing() {
           </button>
         }
       />
-      <div className="workspace-banner">
-        <div className="banner-icon">
-          <CloudUpload size={24} />
-        </div>
+      <div className="callout">
+        <CloudUpload size={18} />
         <div>
           <strong>{w.environment === "demo" ? "Demo publishing" : "Website publishing"}</strong>
           <p>
@@ -185,7 +227,7 @@ function Publishing() {
             Public-safe JSON prepared.
           </span>
           <a
-            className="button small secondary"
+            className="button small"
             href={download}
             download={w.environment === "demo" ? "hitech-demo-public-snapshot.json" : "hitech-public-snapshot.json"}
           >
@@ -194,79 +236,102 @@ function Publishing() {
         </div>
       )}
       <div className="publishing-summary">
-        <Panel>
-          <CheckCircle2 size={22} />
-          <strong>{snapshot.products.length}</strong>
-          <span>Published products</span>
-        </Panel>
-        <Panel>
-          <CloudUpload size={22} />
-          <strong>{pending.length}</strong>
-          <span>Pending records</span>
-        </Panel>
-        <Panel>
-          <History size={22} />
-          <strong>{w.publishing.length}</strong>
-          <span>Publishing events</span>
-        </Panel>
+        {groups.map((g) => (
+          <div className="metric" key={g.type}>
+            <span className="metric-top">{g.title}</span>
+            <strong>{g.rows.length}</strong>
+            <p>
+              unpublished · {published[g.type]} in the snapshot
+            </p>
+          </div>
+        ))}
       </div>
-      <Panel title="Unpublished changes">
-        <DataTable
-          rows={pending}
-          search={(r) => `${r.name} ${r.type}`}
-          columns={[
-            {
-              key: "name",
-              title: "Record",
-              primary: true,
-              value: (r) => r.name,
-              render: (r) => (
-                <Link className="record-name" href={r.href}>
-                  <strong>{r.name}</strong>
-                  <small>Review draft →</small>
-                </Link>
-              ),
-            },
-            { key: "type", title: "Type", value: (r) => r.type },
-            {
-              key: "status",
-              title: "Status",
-              value: () => "Draft",
-              render: () => <Status value="Draft" />,
-            },
-            {
-              key: "publish",
-              title: "Action",
-              value: (r) => r.id,
-              render: (r) =>
-                (
-                  r.type === "Settings"
-                    ? allowed("settings.manage")
-                    : allowed("products.publish")
-                ) ? (
-                  <button
-                    className="button small secondary"
-                    disabled={busy}
-                    onClick={() => void publish(r.type, r.id)}
-                  >
-                    <CloudUpload size={14} />
-                    Publish
-                  </button>
-                ) : (
-                  <span className="muted small-text">
-                    Publisher permission required
-                  </span>
-                ),
-            },
-          ]}
-        />
-      </Panel>
+      {pending === 0 && (
+        <Panel>
+          <Empty
+            title="Everything is published"
+            description="Drafts and the published snapshot match."
+            icon={<CheckCircle2 size={20} />}
+          />
+        </Panel>
+      )}
+      {groups
+        .filter((g) => g.rows.length)
+        .map((g) => (
+          <Panel
+            key={g.type}
+            className="publish-group"
+            title={g.title}
+            description={g.hint}
+            action={
+              <span className="count-pill">{g.rows.length} unpublished</span>
+            }
+          >
+            <DataTable<PendingRecord>
+              rows={g.rows}
+              simple={g.rows.length <= 10}
+              noun={g.title.toLowerCase()}
+              search={(r) => r.name}
+              columns={[
+                {
+                  key: "name",
+                  title: "Record",
+                  primary: true,
+                  value: (r) => r.name,
+                  render: (r) =>
+                    allowed(routePermission(r.href)) ? (
+                      <Link className="record-name" href={r.href}>
+                        <strong>{r.name}</strong>
+                        <small className="text-link">
+                          Review draft <ArrowRight size={16} />
+                        </small>
+                      </Link>
+                    ) : (
+                      <div className="record-name">
+                        <strong>{r.name}</strong>
+                      </div>
+                    ),
+                },
+                {
+                  key: "status",
+                  title: "Status",
+                  value: (r) => (r.flagged ? "Needs verification" : "Draft"),
+                  render: (r) => (
+                    <Status value={r.flagged ? "Needs verification" : "Draft"} />
+                  ),
+                },
+                {
+                  key: "publish",
+                  title: "Action",
+                  sortable: false,
+                  value: (r) => r.id,
+                  render: (r) =>
+                    mayPublish(r.type) ? (
+                      <button
+                        type="button"
+                        className="button small secondary"
+                        disabled={busy}
+                        onClick={() => void publish(r.type, r.id)}
+                      >
+                        <CloudUpload size={16} />
+                        Publish<span className="sr-only"> {r.name}</span>
+                      </button>
+                    ) : (
+                      <span className="muted small-text">
+                        Publisher permission required
+                      </span>
+                    ),
+                },
+              ]}
+            />
+          </Panel>
+        ))}
       {snapshot.settings && (
         <Panel title="Published public business configuration">
           <dl className="detail-list">
             {Object.entries(snapshot.settings.business).map(([k, v]) => (
               <div key={k}>
-                <dt>{k.replace(/([A-Z])/g, " $1")}</dt>
+                <dt>{publicLabels[k] ?? k}</dt>
                 <dd>{v || "Not provided"}</dd>
               </div>
             ))}
@@ -283,6 +348,7 @@ function Publishing() {
             initialSort="time"
             initialDescending
             rows={w.publishing}
+            noun="events"
             search={(r) => `${r.name} ${r.action} ${r.actor}`}
             columns={[
               {
@@ -300,7 +366,7 @@ function Publishing() {
               { key: "actor", title: "Actor", value: (r) => r.actor },
               {
                 key: "time",
-                title: "Published at",
+                title: "Date",
                 value: (r) => r.timestamp,
                 render: (r) => humanDate(r.timestamp),
               },
@@ -310,6 +376,7 @@ function Publishing() {
           <Empty
             title="No publishing activity yet"
             description="A publish, unpublish or archive action will be recorded here."
+            icon={<History size={20} />}
           />
         )}
       </Panel>

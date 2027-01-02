@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import type { BusinessSettings, DocumentKind } from "../domain/types";
 import { documentLabels } from "../domain/types";
 import { audit } from "../services/commands";
@@ -40,6 +41,7 @@ const fields: Record<string, FormField<BusinessSettings>[]> = {
       key: "logo",
       label: "Document logo",
       type: "select",
+      hint: "Documents print the compact logo with your business display name under it.",
       options: [
         { value: "/brand/hitech-logo.svg", label: "Primary Hitech logo" },
         {
@@ -115,7 +117,16 @@ const fields: Record<string, FormField<BusinessSettings>[]> = {
 };
 export function Settings({ section = "profile" }: { section?: string }) {
   const { w, session, run, runCommand, confirm } = useWorkspace(),
-    title =
+    nav = useRef<HTMLElement>(null);
+  // On phones the sections scroll sideways; bring the current one into view.
+  useEffect(() => {
+    const bar = nav.current,
+      tab = bar?.querySelector<HTMLElement>("[aria-current]");
+    if (bar && tab)
+      bar.scrollLeft =
+        tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
+  }, [section]);
+  const title =
       {
         profile: "Business profile",
         tax: "Tax & financial year",
@@ -144,16 +155,22 @@ export function Settings({ section = "profile" }: { section?: string }) {
     <>
       <PageHeader
         title="Settings"
+        section={title}
         eyebrow="Workspace configuration"
         description="Confirm business details before issuing documents."
       />
       <div className="settings-layout">
-        <nav className="settings-nav no-print" aria-label="Settings sections">
+        <nav
+          className="settings-nav no-print"
+          aria-label="Settings sections"
+          ref={nav}
+        >
           {settingsSections.map((s) => (
             <Link
               key={s}
               href={`/settings/${s}`}
               className={section === s ? "active" : ""}
+              aria-current={section === s ? "page" : undefined}
             >
               {
                 {
@@ -278,7 +295,7 @@ export function Settings({ section = "profile" }: { section?: string }) {
               <div className="workspace-settings padded"><h3>Secure shared workspace</h3><p>Saved records are stored in the private database. Export only to an approved secure location.</p><button onClick={exportData}>Export workspace JSON</button></div>
             ) : (
               <div className="workspace-settings padded">
-                <span className="badge warning">Demo Workspace</span>
+                <span className="badge info">Demo workspace</span>
                 <h3>Local to this browser</h3>
                 <p>
                   Records are saved in this browser’s IndexedDB. They are not
@@ -318,6 +335,7 @@ export function Settings({ section = "profile" }: { section?: string }) {
                             "Sample data restored",
                           );
                         }, "Sample workspace restored"),
+                      { label: "Replace with sample data", danger: true },
                     )
                   }
                 >
@@ -348,6 +366,7 @@ export function Settings({ section = "profile" }: { section?: string }) {
                             "Empty demo workspace created",
                           );
                         }, "Empty workspace ready"),
+                      { label: "Clear workspace", danger: true },
                     )
                   }
                 >

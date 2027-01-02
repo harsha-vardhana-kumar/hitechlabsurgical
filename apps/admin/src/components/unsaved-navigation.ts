@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 type ConfirmLeave = (options: {
   title: string;
   message: string;
-  label: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  tone: "danger";
 }) => Promise<boolean>;
 /** Keep the current document alive while a same-document browser traversal is being confirmed. */
 export function useUnsavedNavigation(
@@ -31,7 +33,9 @@ export function useUnsavedNavigation(
         title: "Leave without saving?",
         message:
           "Your unsaved edits will be discarded. Saved records will remain available.",
-        label: "Discard changes",
+        confirmLabel: "Discard changes",
+        cancelLabel: "Keep editing",
+        tone: "danger",
       });
     const before = (e: BeforeUnloadEvent) => {
       e.preventDefault();

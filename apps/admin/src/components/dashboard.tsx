@@ -1,223 +1,312 @@
 "use client";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   Package,
   CheckCircle2,
   FileEdit,
   Star,
   Layers,
+  Images,
   Inbox,
-  MessageSquare,
   CloudUpload,
-  ArrowUpRight,
   ImageIcon,
-  Search,
+  FileSearch,
+  History,
   ArrowRight,
   Plus,
   ShieldCheck,
+  type LucideIcon,
 } from "lucide-react";
 import { useWorkspace } from "./provider";
 import { PageHeader, Panel, Status, Empty } from "./ui";
-import { unpublished } from "../domain/projections";
+import { routePermission } from "../lib/navigation";
+import {
+  catalogueReadiness,
+  describeActivity,
+  groupPending,
+  initials,
+  plural,
+} from "../lib/display";
 import { humanDate } from "@hitech/utils";
+/** Links only where the current role may open the destination; otherwise shows the same content as plain text. */
+function MaybeLink({
+  href,
+  className,
+  children,
+}: {
+  href: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { allowed } = useWorkspace();
+  return allowed(routePermission(href)) ? (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className}>{children}</div>
+  );
+}
 export default function Dashboard() {
   const { workspace: w, allowed } = useWorkspace();
-  const pending = unpublished(w);
-  const published = w.products.filter((p) => p.published);
-  const missingImages = w.products.filter(
-    (p) => !p.imageId && p.status !== "Archived",
-  );
-  const missingSeo = w.products.filter(
-    (p) => !p.seo.description && p.status !== "Archived",
-  );
-  const metrics = [
+  const groups = groupPending(w);
+  const pending = groups.reduce((sum, g) => sum + g.rows.length, 0);
+  const ready = catalogueReadiness(w);
+  const fresh = w.enquiries.filter((e) => e.status === "New");
+  const quotes = fresh.filter((e) => e.kind === "quote").length;
+  const contacts = fresh.length - quotes;
+  const unverified = ready.total - ready.verified;
+  const actions: {
+    label: string;
+    value: number;
+    detail: string;
+    clear: string;
+    cta: string;
+    icon: LucideIcon;
+    href: string;
+  }[] = [
     {
-      label: "Public products",
-      value: published.length,
-      caption: "In the published snapshot",
-      icon: Package,
-      href: "/products",
+      label: "New enquiries",
+      value: fresh.length,
+      detail: [
+        quotes && plural(quotes, "quote request"),
+        contacts && plural(contacts, "contact enquiry", "contact enquiries"),
+      ]
+        .filter(Boolean)
+        .join(", "),
+      clear: "Every enquiry has been picked up.",
+      cta: "Follow up",
+      icon: Inbox,
+      href: quotes || !contacts ? "/enquiries/quotes" : "/enquiries/contacts",
     },
     {
-      label: "Active products",
+      label: "Products to verify",
+      value: unverified,
+      detail: "Spelling or specifications need confirming first.",
+      clear: "No product is waiting for verification.",
+      cta: "Verify products",
+      icon: FileEdit,
+      href: "/products?filter=review",
+    },
+    {
+      label: "Unpublished changes",
+      value: pending,
+      detail: groups
+        .filter((g) => g.rows.length)
+        .map((g) =>
+          g.type === "Settings"
+            ? "settings"
+            : `${g.rows.length} ${g.title.toLowerCase()}`,
+        )
+        .join(", "),
+      clear: "Drafts and the published snapshot match.",
+      cta: "Review and publish",
+      icon: CloudUpload,
+      href: "/publishing",
+    },
+  ];
+  const metrics: {
+    label: string;
+    value: number;
+    icon: LucideIcon;
+    href: string;
+  }[] = [
+    {
+      label: "Published products",
+      value: w.products.filter((p) => p.published).length,
+      icon: Package,
+      href: "/products?filter=Published",
+    },
+    {
+      label: "Visible products",
       value: w.products.filter((p) => p.visible && p.status !== "Archived")
         .length,
-      caption: "Visible or ready for preparation",
       icon: CheckCircle2,
       href: "/products",
     },
     {
       label: "Draft products",
       value: w.products.filter((p) => p.status === "Draft").length,
-      caption: "Awaiting review and publishing",
       icon: FileEdit,
-      href: "/products",
+      href: "/products?filter=Draft",
     },
     {
       label: "Featured products",
       value: w.products.filter((p) => p.featured).length,
-      caption: "Marked for homepage selection",
       icon: Star,
       href: "/featured",
     },
     {
       label: "Categories",
       value: w.categories.length,
-      caption: "Organized catalogue collections",
       icon: Layers,
       href: "/categories",
     },
     {
-      label: "New quote requests",
-      value: w.enquiries.filter((e) => e.kind === "quote" && e.status === "New")
-        .length,
-      caption: "Fictional sample requests",
-      icon: Inbox,
-      href: "/enquiries/quotes",
+      label: "Media files",
+      value: w.media.length,
+      icon: Images,
+      href: "/media",
+    },
+  ];
+  const readiness = [
+    {
+      icon: ImageIcon,
+      label: "Product images",
+      done: ready.images,
+      href: "/products?filter=images",
+      todo: "need an approved photograph",
     },
     {
-      label: "New contact enquiries",
-      value: w.enquiries.filter(
-        (e) => e.kind === "contact" && e.status === "New",
-      ).length,
-      caption: "Fictional sample messages",
-      icon: MessageSquare,
-      href: "/enquiries/contacts",
+      icon: FileSearch,
+      label: "Search descriptions",
+      done: ready.seo,
+      href: "/products?filter=seo",
+      todo: "need a search description",
     },
     {
-      label: "Unpublished changes",
-      value: pending.length,
-      caption: "Draft records awaiting release",
-      icon: CloudUpload,
-      href: "/publishing",
+      icon: ShieldCheck,
+      label: "Verified specifications",
+      done: ready.verified,
+      href: "/products?filter=review",
+      todo: "still to verify",
     },
   ];
   return (
     <>
       <PageHeader
         title="Your website, in focus."
-        eyebrow="Overview"
         description="Manage your catalogue, follow up on enquiries, and keep your website current."
         actions={
-          <>
-            {allowed("activity.view") && (
-              <Link className="button secondary" href="/publishing">
-                <CloudUpload size={16} />
-                Publishing status
-              </Link>
-            )}
-            {allowed("products.manage") && (
-              <Link className="button" href="/products/new">
-                <Plus size={17} />
-                Add product
-              </Link>
-            )}
-          </>
+          allowed("products.manage") && (
+            <Link className="button" href="/products/new">
+              <Plus size={16} />
+              Add product
+            </Link>
+          )
         }
       />
-      <div className="workspace-banner">
-        <div className="banner-icon">
-          <ShieldCheck size={23} />
+      <section className="needs-action" aria-labelledby="needs-action">
+        <h2 id="needs-action">Needs action</h2>
+        <div className="action-grid">
+          {actions.map((a) => {
+            const open = allowed(routePermission(a.href));
+            return (
+              <MaybeLink
+                key={a.label}
+                href={a.href}
+                className={`action-card ${a.value ? "" : "is-clear"}`}
+              >
+                <div className="action-card-top">
+                  <span className="soft-icon">
+                    <a.icon size={20} />
+                  </span>
+                  <strong>{a.value}</strong>
+                </div>
+                <h3>{a.label}</h3>
+                <p className="sentence">{a.value ? a.detail : a.clear}</p>
+                {open && (
+                  <span className="text-link">
+                    {a.cta} <ArrowRight size={16} />
+                  </span>
+                )}
+              </MaybeLink>
+            );
+          })}
         </div>
-        <div>
-          <strong>A safe space to prepare your website.</strong>
-          <p>
-            {w.environment === "demo" ? "Demo Workspace · 55 catalogue items imported as drafts. Sample enquiries are fictional. Publishing here does not change the live website." : "Shared catalogue, enquiries and content. Publish approved changes to make them available on the website."}
-          </p>
+      </section>
+      <section aria-labelledby="at-a-glance">
+        <h2 className="sr-only" id="at-a-glance">
+          Workspace at a glance
+        </h2>
+        <div className="metrics-grid">
+          {metrics.map((m) => (
+            <MaybeLink key={m.label} href={m.href} className="metric">
+              <span className="metric-top">{m.label}</span>
+              <span className="metric-value">
+                <strong>{m.value}</strong>
+                <m.icon size={18} />
+              </span>
+            </MaybeLink>
+          ))}
         </div>
-        <span className="banner-tag">{w.environment === "demo" ? "BROWSER LOCAL" : "PRIVATE DATABASE"}</span>
-      </div>
-      <div className="metrics-grid">
-        {metrics.map((m) => (
-          <div className="metric" key={m.label}>
-            <div className="metric-top">
-              <span>{m.label}</span>
-              <m.icon size={18} />
-            </div>
-            <strong>{m.value.toString().padStart(2, "0")}</strong>
-            <p>{m.caption}</p>
-          </div>
-        ))}
-      </div>
+      </section>
       <div className="dashboard-grid">
         <Panel
           title="Catalogue readiness"
+          description={`Progress across ${plural(ready.total, "product")}, not counting archived ones.`}
           action={
-            allowed("products.manage") ? (
+            allowed("products.manage") && (
               <Link className="text-link" href="/products">
-                Review catalogue <ArrowUpRight size={14} />
+                Review catalogue <ArrowRight size={16} />
               </Link>
-            ) : undefined
+            )
           }
         >
-          <div className="readiness-intro">
-            <div className="readiness-number">
-              {w.products.length}
-              <span>products to manage</span>
-            </div>
-            <p>
-              Keep product details accurate.
-              <br />
-              Confirm specifications before publishing.
-            </p>
-          </div>
           <div className="readiness-list">
-            {[
-              {
-                icon: ImageIcon,
-                label: "Product images needed",
-                count: missingImages.length,
-                href: "/products?filter=images",
-                description: "Add approved product photographs.",
-              },
-              {
-                icon: Search,
-                label: "SEO descriptions needed",
-                count: missingSeo.length,
-                href: "/products?filter=seo",
-                description: "Help customers find the right products.",
-              },
-              {
-                icon: FileEdit,
-                label: "Specifications to verify",
-                count: w.products.filter((p) => p.needsReview).length,
-                href: "/products?filter=review",
-                description: "Resolve handwritten catalogue review flags.",
-              },
-            ].map((r) => (
-              <Link href={r.href} key={r.label}>
-                <span className="soft-icon">
-                  <r.icon size={19} />
-                </span>
-                <div>
-                  <strong>{r.label}</strong>
-                  <p>{r.description}</p>
-                </div>
-                <span className="count-pill">{r.count}</span>
-                <Chevron />
-              </Link>
-            ))}
+            {readiness.map((r) => {
+              const left = ready.total - r.done;
+              const percent = ready.total
+                ? Math.floor((r.done / ready.total) * 100)
+                : 0;
+              return (
+                <MaybeLink href={r.href} key={r.label}>
+                  <span className="soft-icon">
+                    <r.icon size={20} />
+                  </span>
+                  <div>
+                    <div className="readiness-row">
+                      <strong>{r.label}</strong>
+                      <span>
+                        {r.done} of {ready.total}
+                      </span>
+                    </div>
+                    <div
+                      className="progress"
+                      role="progressbar"
+                      aria-label={r.label}
+                      aria-valuemin={0}
+                      aria-valuemax={ready.total}
+                      aria-valuenow={r.done}
+                      aria-valuetext={`${r.done} of ${ready.total} products`}
+                    >
+                      <span style={{ width: `${percent}%` }} />
+                    </div>
+                    <p>
+                      {left
+                        ? `${plural(left, "product")} ${r.todo}`
+                        : "All products complete"}
+                    </p>
+                  </div>
+                </MaybeLink>
+              );
+            })}
           </div>
         </Panel>
-        <Panel className="publish-card" title="Publishing workspace">
-          <div className="publish-illustration">
-            <CloudUpload size={46} strokeWidth={1} />
-          </div>
-          <h3>From draft to ready.</h3>
-          <p>
-            Preview your changes, verify details, then publish a separate
-            catalogue snapshot.
-          </p>
-          <div className="publish-stats">
+        <Panel
+          className="publish-card"
+          title="Ready to publish?"
+          description="Publishing updates the website snapshot, one record at a time."
+        >
+          <dl className="publish-breakdown">
+            {groups.map((g) => (
+              <div key={g.type}>
+                <dt>{g.title}</dt>
+                <dd>
+                  {g.rows.length ? `${g.rows.length} unpublished` : "Up to date"}
+                </dd>
+              </div>
+            ))}
             <div>
-              <strong>{pending.length}</strong>
-              <span>pending records</span>
+              <dt>Last release</dt>
+              <dd>
+                {w.publishing[0]
+                  ? humanDate(w.publishing[0].timestamp)
+                  : "None yet"}
+              </dd>
             </div>
-            <div>
-              <strong>{w.publishing.length}</strong>
-              <span>publish events</span>
-            </div>
-          </div>
+          </dl>
           {allowed("activity.view") && (
             <Link className="button light" href="/publishing">
               Review publishing status <ArrowRight size={16} />
@@ -229,16 +318,23 @@ export default function Dashboard() {
         <Panel
           title="Latest enquiries"
           action={
-            allowed("enquiries.manage") ? (
+            allowed("enquiries.manage") && (
               <Link className="text-link" href="/enquiries/quotes">
-                View all <ArrowUpRight size={14} />
+                View all <ArrowRight size={16} />
               </Link>
-            ) : (
-              <Status value={w.environment === "demo" ? "Demo" : "Restricted"} />
             )
           }
         >
-          {allowed("enquiries.manage") ? (
+          {!allowed("enquiries.manage") ? (
+            <Empty
+              title={plural(
+                w.enquiries.length,
+                "sample enquiry",
+                "sample enquiries",
+              )}
+              description="Your role cannot open enquiries. Sales, Admin and Owner can."
+            />
+          ) : w.enquiries.length ? (
             <div className="record-list">
               {w.enquiries.slice(0, 4).map((e) => (
                 <Link
@@ -246,11 +342,7 @@ export default function Dashboard() {
                   key={e.id}
                 >
                   <span className="avatar soft">
-                    {e.organisation
-                      .split(" ")
-                      .slice(1, 3)
-                      .map((s) => s[0])
-                      .join("")}
+                    {initials((e.organisation || e.name).replace(/^Demo /, ""))}
                   </span>
                   <div>
                     <strong>{e.organisation || e.name}</strong>
@@ -265,52 +357,68 @@ export default function Dashboard() {
             </div>
           ) : (
             <Empty
-              title="Enquiry overview"
-              description={`${w.enquiries.length} sample enquiries. Switch to Sales, Admin or Owner to manage them.`}
+              title="No enquiries yet"
+              description="Sample quote requests and contact enquiries will appear here."
             />
           )}
         </Panel>
         <Panel
-          title="Recently edited products"
+          title="Recently updated products"
           action={
-            allowed("products.manage") ? (
+            allowed("products.manage") && (
               <Link className="text-link" href="/products">
-                Open catalogue <ArrowUpRight size={14} />
+                Open catalogue <ArrowRight size={16} />
               </Link>
-            ) : undefined
+            )
           }
         >
-          <div className="record-list">
-            {[...w.products]
-              .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-              .slice(0, 4)
-              .map((p) => (
-                <Link href={`/products/${p.id}`} key={p.id}>
-                  <span className="soft-icon">
-                    <Package size={19} />
-                  </span>
-                  <div>
-                    <strong>{p.name}</strong>
-                    <p>
-                      {w.categories.find((c) => c.id === p.categoryId)?.name ||
-                        "Uncategorized"}
-                    </p>
-                  </div>
-                  <Status value={p.status} />
-                </Link>
-              ))}
-          </div>
+          {w.products.length ? (
+            <div className="record-list">
+              {[...w.products]
+                .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+                .slice(0, 4)
+                .map((p) => (
+                  <MaybeLink href={`/products/${p.id}`} key={p.id}>
+                    <span className="soft-icon">
+                      <Package size={18} />
+                    </span>
+                    <div>
+                      <strong>{p.name}</strong>
+                      <p>
+                        {w.categories.find((c) => c.id === p.categoryId)
+                          ?.name || "Uncategorized"}
+                      </p>
+                    </div>
+                    <Status value={p.status} />
+                  </MaybeLink>
+                ))}
+            </div>
+          ) : (
+            <Empty
+              title="No products yet"
+              description="Products you add will appear here."
+            />
+          )}
         </Panel>
       </div>
       <div className="dashboard-grid equal">
-        <Panel title="Recent content changes">
+        <Panel
+          title="Recent activity"
+          action={
+            allowed("activity.view") && (
+              <Link className="text-link" href="/activity">
+                Activity log <ArrowRight size={16} />
+              </Link>
+            )
+          }
+        >
           {w.activity.length ? (
             <div className="timeline">
-              {w.activity.slice(0, 4).map((a) => (
+              {w.activity.slice(0, 5).map((a) => (
                 <div key={a.id}>
                   <span className="timeline-dot" />
                   <div>
-                    <strong>{a.action.replaceAll(".", " · ")}</strong>
+                    <strong>{describeActivity(w, a)}</strong>
                     <p>
                       {a.actor} · {humanDate(a.timestamp)}
                     </p>
@@ -320,20 +428,25 @@ export default function Dashboard() {
             </div>
           ) : (
             <Empty
-              title="A clear activity trail"
-              description="Your edits and publishing actions will appear here."
+              icon={<History size={20} />}
+              title="Nothing recorded yet"
+              description="Edits and publishing actions will be listed here as they happen."
             />
           )}
         </Panel>
-        <Panel title="Recent publishing activity">
+        <Panel title="Recent publishing">
           {w.publishing.length ? (
             <div className="record-list">
               {w.publishing.slice(0, 4).map((p) => (
                 <div key={p.id}>
-                  <CloudUpload size={20} />
+                  <span className="soft-icon">
+                    <CloudUpload size={18} />
+                  </span>
                   <div>
                     <strong>{p.name}</strong>
-                    <p>{humanDate(p.timestamp)} · {p.demo ? "Demo only" : "Snapshot"}</p>
+                    <p>
+                      {p.actor} · {humanDate(p.timestamp)}
+                    </p>
                   </div>
                   <Status value={p.action} />
                 </div>
@@ -341,15 +454,19 @@ export default function Dashboard() {
             </div>
           ) : (
             <Empty
+              icon={<CloudUpload size={20} />}
               title="No releases yet"
-              description="Publish a validated draft to create your first catalogue snapshot."
+              description="Publish a validated draft to create the first catalogue snapshot."
             />
           )}
         </Panel>
       </div>
+      <p className="callout workspace-note">
+        <ShieldCheck size={18} />
+        <span>
+          {w.environment === "demo" ? "This is a demo workspace, saved in this browser only. Sample enquiries are fictional, and publishing here does not change the live website." : "This secure shared workspace stores changes in the private database. Explicitly published records are available to the public website."}
+        </span>
+      </p>
     </>
   );
-}
-function Chevron() {
-  return <ArrowUpRight size={16} />;
 }

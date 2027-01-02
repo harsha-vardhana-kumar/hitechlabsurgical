@@ -1,3 +1,4 @@
+import { company } from '@hitech/config';
 import type { QuoteRequest } from '@hitech/types';
 
 export type QuoteErrors = Partial<Record<keyof QuoteRequest, string>>;
@@ -15,7 +16,7 @@ export function validateQuote(values: QuoteRequest): QuoteErrors {
 
 export function formatQuote(values: QuoteRequest) {
   return [
-    'HITECH LAB & SURGICAL SOLUTIONS — ENQUIRY DRAFT',
+    `${company.name} — ENQUIRY DRAFT`,
     'This draft has not been sent. Product availability and specifications are subject to confirmation.',
     '', `Name: ${values.fullName.trim()}`, `Organisation: ${values.organisation.trim()}`,
     `Phone: ${values.phone.trim()}`, `Email: ${values.email.trim()}`, `City: ${values.city.trim()}`,

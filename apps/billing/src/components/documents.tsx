@@ -2,12 +2,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Download, Printer, Plus, Trash2 } from "lucide-react";
+import {
+  ChevronRight,
+  Download,
+  Pencil,
+  Printer,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import type { BillingDocument, DocumentKind, LineItem } from "../domain/types";
 import { documentLabels, documentPaths } from "../domain/types";
 import { money, formatDate, addDays } from "../domain/dates";
 import { parseFixed, inputMoney, inputPercent, inputQuantity } from "../domain/money";
 import { totals, status, outstanding } from "../domain/selectors";
+import {
+  documentStatuses,
+  isReturnKind,
+  originalReference,
+  stateLabel,
+} from "../domain/display";
+import { statusLabel } from "../domain/status-tone";
 import {
   blankDocument,
   productLine,
@@ -21,60 +35,48 @@ import {
   DataTable,
   Badge,
   Empty,
+  Missing,
   ErrorSummary,
   Field,
 } from "./ui";
-import { DocumentPreview } from "./document-preview";
-export function DocumentTable({
-  kind,
-  recent = false,
-}: {
-  kind: DocumentKind;
-  recent?: boolean;
-}) {
+import { DocumentView } from "./document-summary";
+import { EditorBar } from "./editor-bar";
+function DocumentTable({ kind }: { kind: DocumentKind }) {
   const { w } = useWorkspace(),
-    [filter, setFilter] = useState("all");
-  let rows = w.documents
+    [filter, setFilter] = useState("all"),
+    label = documentLabels[kind].toLowerCase(),
+    hasBalance = ["invoice", "purchase-bill"].includes(kind);
+  const rows = w.documents
     .filter(
       (d) => d.kind === kind && (filter === "all" || status(w, d) === filter),
     )
     .toReversed();
-  if (recent) rows = rows.slice(0, 5);
   return (
     <DataTable
       rows={rows}
       search={(d) =>
         `${d.number} ${w.parties.find((p) => p.id === d.partyId)?.name} ${d.reference}`
       }
+      filtered={filter !== "all"}
+      empty={{
+        title: `No ${label}s yet`,
+        detail: isReturnKind(kind)
+          ? `Open a finalized ${kind === "credit-note" ? "invoice" : "purchase bill"} with a balance to create the first one.`
+          : `Create the first ${label} to see it here.`,
+      }}
       toolbar={
-        !recent && (
-          <select
-            value={filter}
-            aria-label="Document status filter"
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            {[
-              "all",
-              "draft",
-              "sent",
-              "issued",
-              "accepted",
-              "rejected",
-              "converted",
-              "partially-received",
-              "received",
-              "partially-paid",
-              "paid",
-              "overdue",
-              "expired",
-              "cancelled",
-            ].map((v) => (
-              <option key={v} value={v}>
-                {v.replaceAll("-", " ")}
-              </option>
-            ))}
-          </select>
-        )
+        <select
+          value={filter}
+          aria-label="Document status filter"
+          onChange={(e) => setFilter(e.target.value)}
+        >
+          <option value="all">All statuses</option>
+          {documentStatuses[kind].map((v) => (
+            <option key={v} value={v}>
+              {statusLabel(v)}
+            </option>
+          ))}
+        </select>
       }
       columns={[
         {
@@ -106,6 +108,28 @@ export function DocumentTable({
           value: (d) => d.date,
           render: (d) => formatDate(d.date),
         },
+        ...(hasBalance || kind === "quotation"
+          ? [
+              {
+                key: "due",
+                title: kind === "quotation" ? "Valid until" : "Due date",
+                value: (d: BillingDocument) => d.dueDate,
+                render: (d: BillingDocument) => formatDate(d.dueDate),
+              },
+            ]
+          : []),
+        ...(isReturnKind(kind)
+          ? [
+              {
+                key: "original",
+                title: kind === "credit-note" ? "Invoice" : "Purchase bill",
+                value: (d: BillingDocument) =>
+                  w.documents.find((x) => x.id === d.sourceId)?.number || "",
+                render: (d: BillingDocument) =>
+                  w.documents.find((x) => x.id === d.sourceId)?.number || "—",
+              },
+            ]
+          : []),
         {
           key: "total",
           title: "Total",
@@ -113,16 +137,17 @@ export function DocumentTable({
           value: (d) => totals(d).grandTotal,
           render: (d) => money(totals(d).grandTotal),
         },
-        {
-          key: "balance",
-          title: "Balance",
-          align: "right",
-          value: (d) => outstanding(w, d),
-          render: (d) =>
-            ["invoice", "purchase-bill"].includes(kind)
-              ? money(outstanding(w, d))
-              : "—",
-        },
+        ...(hasBalance
+          ? [
+              {
+                key: "balance",
+                title: "Balance",
+                align: "right" as const,
+                value: (d: BillingDocument) => outstanding(w, d),
+                render: (d: BillingDocument) => money(outstanding(w, d)),
+              },
+            ]
+          : []),
         {
           key: "status",
           title: "Status",
@@ -175,9 +200,10 @@ export function Documents({
   }
   if (id && !d)
     return (
-      <Empty
+      <Missing
         title="Document not found"
-        action={<Link href={base}>Back to documents</Link>}
+        href={base}
+        back={`Back to ${label.toLowerCase()}s`}
       />
     );
   if (d)
@@ -242,6 +268,37 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
     isReturn = ["credit-note", "purchase-return"].includes(d.kind),
     base = documentPaths[d.kind];
   useUnsaved(dirty);
+  async function save() {
+    setError("");
+    try {
+      const id = await runCommand("saveDocument", build());
+      setDirty(false);
+      router.push(`${base}/${id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to save.");
+    }
+  }
+  function addLine() {
+    setLines((v) => [
+      ...v,
+      editorLine({
+        id: uid(),
+        productId: "",
+        name: "",
+        description: "",
+        hsn: "",
+        unit: "",
+        quantityMilli: 1000,
+        ratePaise: 0,
+        discountBps: 0,
+        taxBps: 0,
+        batchId: "",
+        sourceItemId: "",
+        receivedMilli: 0,
+      }),
+    ]);
+    setDirty(true);
+  }
   function change<K extends keyof BillingDocument>(
     key: K,
     value: BillingDocument[K],
@@ -278,6 +335,22 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
     parsed = undefined;
     totalError = e instanceof Error ? e.message : "Check line items.";
   }
+  const lineTotals = parsed && totals(parsed);
+  const bar = (inForm: boolean) => (
+    <EditorBar
+      items={lines.length}
+      total={lineTotals ? money(lineTotals.grandTotal) : "—"}
+      state={dirty ? "Unsaved changes" : "No unsaved changes"}
+    >
+      <button
+        type={inForm ? "submit" : "button"}
+        disabled={busy || !lines.length}
+        onClick={inForm ? undefined : () => void save()}
+      >
+        {busy ? "Saving…" : "Save draft"}
+      </button>
+    </EditorBar>
+  );
   return (
     <>
       <PageHeader
@@ -302,22 +375,15 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
           </>
         }
       />
-      <ErrorSummary message={error} />
+      <ErrorSummary message={error} reveal />
       {preview && parsed ? (
-        <DocumentPreview w={w} d={parsed} />
+        <DocumentView w={w} d={parsed} />
       ) : (
         <form
           id="document-form"
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             e.preventDefault();
-            setError("");
-            try {
-              const id = await runCommand("saveDocument", build());
-              setDirty(false);
-              router.push(`${base}/${id}`);
-            } catch (e) {
-              setError(e instanceof Error ? e.message : "Unable to save.");
-            }
+            void save();
           }}
         >
           <Panel title="Document details">
@@ -390,7 +456,14 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                   onChange={(e) => change("dueDate", e.target.value)}
                 />
               </Field>
-              <Field label="Place of supply (state / UT code)">
+              <Field
+                label="Place of supply (state / UT code)"
+                hint={
+                  stateLabel(d.placeOfSupply) !== d.placeOfSupply
+                    ? stateLabel(d.placeOfSupply)
+                    : "Two-digit GST state code, for example 37."
+                }
+              >
                 <input
                   maxLength={2}
                   disabled={isReturn}
@@ -443,29 +516,9 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                 <button
                   type="button"
                   className="text-button"
-                  onClick={() => {
-                    setLines((v) => [
-                      ...v,
-                      editorLine({
-                        id: uid(),
-                        productId: "",
-                        name: "",
-                        description: "",
-                        hsn: "",
-                        unit: "",
-                        quantityMilli: 1000,
-                        ratePaise: 0,
-                        discountBps: 0,
-                        taxBps: 0,
-                        batchId: "",
-                        sourceItemId: "",
-                        receivedMilli: 0,
-                      }),
-                    ]);
-                    setDirty(true);
-                  }}
+                  onClick={addLine}
                 >
-                  <Plus size={14} />
+                  <Plus size={16} aria-hidden />
                   Add item
                 </button>
               )
@@ -476,6 +529,16 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                 title="Add products to this document"
                 detail="Choose a product to fill its rate, unit and tax defaults."
               />
+            )}
+            {!!lines.length && (
+              <div className="line-head" aria-hidden>
+                <span>Product</span>
+                <span>Quantity</span>
+                <span>Rate (₹)</span>
+                <span>Discount (%)</span>
+                <span>GST (%)</span>
+                <span>Amount</span>
+              </div>
             )}
             {lines.map((line, index) => (
               <div className="line-editor" key={line.id}>
@@ -551,8 +614,8 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                   <div className="line-amount">
                     <small>Amount</small>
                     <strong>
-                      {parsed
-                        ? money(totals(parsed).lines[index]?.total || 0)
+                      {lineTotals
+                        ? money(lineTotals.lines[index]?.total || 0)
                         : "—"}
                     </strong>
                   </div>
@@ -570,6 +633,7 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                 </div>
                 <details>
                   <summary>
+                    <ChevronRight size={16} aria-hidden />
                     Item details{line.unit ? ` · ${line.unit}` : ""}
                     {line.receivedMilli
                       ? ` · received ${line.receivedMilli / 1000}`
@@ -625,7 +689,9 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                             .map((b) => (
                               <option key={b.id} value={b.id}>
                                 {b.lot}
-                                {b.expires ? ` · expires ${b.expires}` : ""}
+                                {b.expires
+                                  ? ` · expires ${formatDate(b.expires)}`
+                                  : ""}
                               </option>
                             ))}
                         </select>
@@ -638,11 +704,19 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                 </details>
               </div>
             ))}
+            {lines.length > 2 && !isReturn && (
+              <div className="line-more">
+                <button type="button" className="text-button" onClick={addLine}>
+                  <Plus size={16} aria-hidden />
+                  Add another item
+                </button>
+              </div>
+            )}
           </Panel>
           <div className="document-editor-bottom">
             <Panel title="Notes & preferences">
               <div className="padded form-grid">
-                <Field label="GST enabled">
+                <Field label="GST enabled" inline>
                   <input
                     type="checkbox"
                     disabled={isReturn}
@@ -655,7 +729,7 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                     }
                   />
                 </Field>
-                <Field label="Rates include GST">
+                <Field label="Rates include GST" inline>
                   <input
                     type="checkbox"
                     disabled={isReturn}
@@ -668,7 +742,13 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
                     }
                   />
                 </Field>
-                <Field label="Invoice-level discount (₹)">
+                <Field
+                  label={
+                    d.kind === "invoice"
+                      ? "Invoice-level discount (₹)"
+                      : "Document-level discount (₹)"
+                  }
+                >
                   <input
                     inputMode="decimal"
                     value={discount}
@@ -717,6 +797,9 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
               <div className="padded">
                 <ErrorSummary message={totalError} />
                 {parsed && <TotalsPanel d={parsed} />}
+                {!parsed && !totalError && (
+                  <p className="muted">Totals appear after you add an item.</p>
+                )}
                 {d.taxPolicy.enabled && !w.settings.stateCode && (
                   <p className="notice">
                     Set the business state in Settings before finalizing GST
@@ -733,21 +816,10 @@ function DocumentEditor({ initial }: { initial: BillingDocument }) {
               </div>
             </Panel>
           </div>
-          <div className="form-actions">
-            <span className="muted">
-              {dirty ? "Unsaved changes" : "Draft details"}
-            </span>
-            <button disabled={busy || !lines.length}>
-              {busy ? "Saving…" : "Save draft"}
-            </button>
-          </div>
+          {bar(true)}
         </form>
       )}
-      {preview && (
-        <button className="preview-return" onClick={() => setPreview(false)}>
-          Return to editor to save
-        </button>
-      )}
+      {preview && parsed && bar(false)}
     </>
   );
 }
@@ -811,7 +883,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
       const url = await downloadDocumentPdf(w, d);
       setPdfUrl(url);
       notify(
-        "PDF prepared. Use the download link if your browser did not save it automatically.",
+        "PDF prepared. If it did not download, use Save prepared PDF.",
       );
     } catch (e) {
       notify(e instanceof Error ? e.message : "Unable to prepare PDF.");
@@ -825,27 +897,6 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
         title={d.number}
         eyebrow={documentLabels[d.kind]}
         description={`${d.partySnapshot?.name || w.parties.find((p) => p.id === d.partyId)?.name || ""} · ${formatDate(d.date)}`}
-        actions={
-          <>
-            <button className="secondary" onClick={() => window.print()}>
-              <Printer size={15} />
-              Print
-            </button>
-            <button
-              className="secondary"
-              disabled={pdfBusy}
-              onClick={() => void pdf()}
-            >
-              <Download size={15} />
-              {pdfBusy ? "Preparing PDF…" : "Download PDF"}
-            </button>
-            {draft && (
-              <Link className="button secondary" href={`${base}/${d.id}/edit`}>
-                Edit draft
-              </Link>
-            )}
-          </>
-        }
       />
       <div className="document-actions no-print">
         <Badge>{currentStatus}</Badge>
@@ -861,6 +912,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                     : "This locks the document and records any stock changes. Corrections require cancellation or a linked return.",
                   () =>
                     runCommand("finalizeDocument", d.id),
+                  { label: finalizeLabel },
                 )
               }
             >
@@ -888,6 +940,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                     "Record the customer’s acceptance.",
                     () =>
                       runCommand("quotationStatus", d.id, "accepted"),
+                  { label: "Mark accepted" },
                   )
                 }
               >
@@ -901,6 +954,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                     "This prevents conversion to an invoice.",
                     () =>
                       runCommand("quotationStatus", d.id, "rejected"),
+                  { label: "Mark rejected", danger: true },
                   )
                 }
               >
@@ -937,6 +991,24 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                 </button>
               </>
             )}
+          {draft && (
+            <Link className="button secondary" href={`${base}/${d.id}/edit`}>
+              <Pencil size={16} aria-hidden />
+              Edit draft
+            </Link>
+          )}
+          <button className="secondary" onClick={() => window.print()}>
+            <Printer size={16} aria-hidden />
+            Print
+          </button>
+          <button
+            className="secondary"
+            disabled={pdfBusy}
+            onClick={() => void pdf()}
+          >
+            <Download size={16} aria-hidden />
+            {pdfBusy ? "Preparing PDF…" : "Download PDF"}
+          </button>
           <button className="secondary" onClick={() => void convert()}>
             Duplicate
           </button>
@@ -949,6 +1021,11 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
                   "The number remains reserved. Stock movements will be reversed if safe; linked payments or documents must be resolved first.",
                   () =>
                     runCommand("cancelDocument", d.id),
+                  {
+                    label: "Cancel document",
+                    cancelLabel: "Keep document",
+                    danger: true,
+                  },
                 )
               }
             >
@@ -966,7 +1043,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
       )}
       {d.sourceId && (
         <p className="source-reference no-print">
-          Linked to{" "}
+          {originalReference(w, d) ? "Issued against" : "Created from"}{" "}
           <Link
             href={`${documentPaths[w.documents.find((x) => x.id === d.sourceId)!.kind]}/${d.sourceId}`}
           >
@@ -974,7 +1051,7 @@ function DocumentDetail({ d }: { d: BillingDocument }) {
           </Link>
         </p>
       )}
-      <DocumentPreview w={w} d={d} />
+      <DocumentView w={w} d={d} />
       <Panel title="Activity" className="no-print">
         <div className="activity">
           {w.audit

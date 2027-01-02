@@ -22,7 +22,10 @@ test('authenticated persistent publishing reaches Website and Billing, then arch
   await page.getByLabel(/^Short description/).fill('Fictional item for an isolated browser integration check.');
   await page.getByLabel(/^Full description/).fill('No clinical specifications. This record exists only in the test database.');
   await page.getByRole('combobox',{name:'Category',exact:true}).selectOption({index:1});
-  await page.getByLabel('Primary product image').selectOption({label:'laboratory.webp'});
+  await page.getByRole('button',{name:'Choose image for Primary product image'}).click();
+  const picker=page.getByRole('dialog',{name:'Choose: Primary product image'});
+  await picker.getByRole('radio',{name:'laboratory.webp'}).check();
+  await picker.getByRole('button',{name:'Use this image'}).click();
   await page.getByLabel(/^Meta title/).fill('Connected QA catalogue item | Hitech');
   await page.getByLabel(/^Meta description/).fill('A synthetic catalogue item for verifying connected publishing safely.');
   await page.getByLabel(/^Private admin notes/).fill('PRIVATE_CONNECTED_NOTE');

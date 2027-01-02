@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Upload, Search, ImageIcon, Trash2, Save } from "lucide-react";
+import { Upload, Search, SearchX, Trash2, Save } from "lucide-react";
 import type { MediaAsset } from "@hitech/types/admin";
 import { humanDate } from "@hitech/utils";
 import { useWorkspace } from "./provider";
@@ -15,6 +15,7 @@ import {
 } from "./ui";
 import { MediaImage } from "./media-image";
 import { mediaUsage } from "../domain/projections";
+import { plural } from "../lib/display";
 import { Access } from "./access";
 export default function Media() {
   return (
@@ -75,7 +76,7 @@ function MediaLibrary() {
       />
       <div className="media-toolbar">
         <label className="search-field">
-          <Search size={17} />
+          <Search size={18} />
           <input
             aria-label="Search media"
             placeholder="Search images, alt text…"
@@ -92,7 +93,9 @@ function MediaLibrary() {
           <option value="image">Images</option>
           <option value="logo">Brand assets</option>
         </select>
-        <span className="muted">{rows.length} assets</span>
+        <span className="muted" role="status">
+          {plural(rows.length, "file")}
+        </span>
       </div>
       {rows.length ? (
         <div className="media-grid">
@@ -117,7 +120,11 @@ function MediaLibrary() {
                 </span>
                 <div>
                   <Status value={m.type === "logo" ? "Brand" : "Image"} />
-                  <small>{mediaUsage(w, m.id).length} references</small>
+                  <small>
+                    {mediaUsage(w, m.id).length
+                      ? `Used in ${plural(mediaUsage(w, m.id).length, "place")}`
+                      : "Not used"}
+                  </small>
                 </div>
               </div>
             </button>
@@ -125,7 +132,22 @@ function MediaLibrary() {
         </div>
       ) : (
         <Panel>
-          <Empty title="No matching media" />
+          <Empty
+            title="No matching files"
+            description={`None of the ${plural(w.media.length, "file")} match this search or type.`}
+            icon={<SearchX size={20} />}
+          >
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => {
+                setQuery("");
+                setFilter("all");
+              }}
+            >
+              Clear search and filters
+            </button>
+          </Empty>
         </Panel>
       )}
       <p className="page-note">
@@ -143,7 +165,7 @@ function MediaLibrary() {
             }}
           >
             <label className="upload-zone">
-              <Upload size={30} />
+              <Upload size={20} />
               <strong>Choose a product or website image</strong>
               <span>PNG, JPEG or WebP, up to 5 MB</span>
               <input
@@ -216,7 +238,9 @@ function MediaDetails({
         title: "Delete this image?",
         message:
           "This will remove the unused image and its stored file.",
-        label: "Delete image",
+        confirmLabel: "Delete image",
+        cancelLabel: "Keep image",
+        tone: "danger",
       }))
     )
       return;
@@ -236,7 +260,9 @@ function MediaDetails({
           void confirm({
             title: "Discard image details?",
             message: "Your unsaved alt text or caption will be discarded.",
-            label: "Discard changes",
+            confirmLabel: "Discard changes",
+            cancelLabel: "Keep editing",
+            tone: "danger",
           }).then((ok) => {
             if (ok) onClose();
           });
@@ -256,7 +282,10 @@ function MediaDetails({
             <br />
             Added {humanDate(asset.uploadedAt)}
           </p>
-          <Field label="Alt text">
+          <Field
+            label="Alt text"
+            hint="Read aloud by screen readers. Required before publishing."
+          >
             <input
               value={value.alt}
               maxLength={300}
@@ -279,23 +308,28 @@ function MediaDetails({
             </ul>
           ) : (
             <p className="muted small-text">
-              <ImageIcon size={14} /> Not used in any draft or published
-              content.
+              Not used in any draft or published content.
             </p>
           )}
         </div>
       </div>
-      <div className="dialog-actions">
-        <button
-          className="button danger-outline"
-          disabled={busy || usage.length > 0 || asset.source === "bundled"}
-          onClick={() => void remove()}
-        >
-          <Trash2 size={15} />
-          Delete unused image
-        </button>
+      <div className="dialog-actions split">
+        {asset.source === "bundled" ? (
+          <span className="muted small-text">
+            Bundled files cannot be deleted.
+          </span>
+        ) : (
+          <button
+            className="button danger-outline"
+            disabled={busy || usage.length > 0}
+            onClick={() => void remove()}
+          >
+            <Trash2 size={16} />
+            Delete unused image
+          </button>
+        )}
         <button className="button" disabled={busy} onClick={() => void save()}>
-          <Save size={15} />
+          <Save size={16} />
           Save details
         </button>
       </div>
