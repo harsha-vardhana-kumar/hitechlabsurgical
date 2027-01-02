@@ -10,7 +10,7 @@ import { QuoteCta, TextLink } from '@/components/common';
 import { company } from '@/config/company';
 import { productCount } from '@/lib/product-count';
 
-export const generateMetadata = async () => { const m = await metadataForPage('home','Laboratory & Diagnostic Supplies', `Explore laboratory equipment, consumables, diagnostic reagents and scientific supplies from ${company.name}. Request a B2B quotation.`, '/'); return {...m,title:{absolute:typeof m.title === 'string' ? m.title : company.name}}; };
+export const generateMetadata = async () => { const m = await metadataForPage('home','Laboratory & Diagnostic Supplies', `Explore laboratory equipment, consumables, diagnostic reagents and scientific supplies from ${company.name}. Request a B2B quotation.`, '/'); return {...m,title:{absolute:typeof m.title === 'string' ? (m.title.includes(company.name) ? m.title : `${company.name} | ${m.title}`) : company.name}}; };
 const audiences = [
   { icon: Microscope, name: 'Laboratories' },
   { icon: Hospital, name: 'Healthcare' },
